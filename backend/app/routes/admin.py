@@ -24,6 +24,7 @@ from app.models.meeting import Meeting
 from app.models.message import Message
 from app.models.platform import PlatformRole
 from app.models.post import Post
+from app.models.school import School
 from app.models.user import User
 from app.constants.verification import document_type_label, verification_type_label
 from app.schemas.admin import (
@@ -878,6 +879,55 @@ async def reject_verification(
     req.reviewed_at = datetime.now(timezone.utc)
     await log_admin_action(db, admin.id, "verification_rejected", "verification", str(request_id))
     return MessageResponse(message="Verification rejected")
+
+
+@router.get("/schools", response_model=dict)
+async def list_schools(admin: SuperAdminUser, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(School).order_by(desc(School.created_at)))
+    schools = result.scalars().all()
+    return {
+        "schools": [
+            {
+                "id": str(s.id),
+                "name": s.name,
+                "address": s.address,
+                "verification_status": s.verification_status,
+                "admin_id": str(s.admin_id) if s.admin_id else None,
+                "created_at": s.created_at.isoformat() if s.created_at else None,
+            }
+            for s in schools
+        ]
+    }
+
+
+@router.patch("/schools/{school_id}/approve", response_model=MessageResponse)
+async def approve_school(
+    school_id: UUID,
+    admin: SuperAdminUser,
+    db: AsyncSession = Depends(get_db),
+):
+    school = await db.get(School, school_id)
+    if not school:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="School not found")
+    school.verification_status = "approved"
+    await log_admin_action(db, admin.id, "school_approved", "school", str(school_id))
+    await db.commit()
+    return MessageResponse(message="School approved successfully")
+
+
+@router.patch("/schools/{school_id}/reject", response_model=MessageResponse)
+async def reject_school(
+    school_id: UUID,
+    admin: SuperAdminUser,
+    db: AsyncSession = Depends(get_db),
+):
+    school = await db.get(School, school_id)
+    if not school:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="School not found")
+    school.verification_status = "rejected"
+    await log_admin_action(db, admin.id, "school_rejected", "school", str(school_id))
+    await db.commit()
+    return MessageResponse(message="School rejected successfully")
 
 
 @router.get("/referrals", response_model=ReferralAnalyticsResponse)

@@ -1,4 +1,5 @@
 import hashlib
+from datetime import datetime
 from typing import List, Optional
 from uuid import UUID
 
@@ -177,7 +178,7 @@ async def _fetch_relationship_recommendations(
     )
     followed_ids = set(followed_result.scalars().all())
 
-    scored: List[tuple[int, UserRecommendation]] = []
+    scored: List[tuple[int, datetime, UserRecommendation]] = []
     for u in users:
         raw_score, match_score, match_factors = recommendation_service.score_relationship_recommendation(
             current_user, u, graph
@@ -187,6 +188,7 @@ async def _fetch_relationship_recommendations(
         scored.append(
             (
                 raw_score,
+                u.created_at,
                 UserRecommendation(
                     id=u.id,
                     name=u.name,
@@ -209,9 +211,58 @@ async def _fetch_relationship_recommendations(
             )
         )
 
-    scored.sort(key=lambda item: item[0], reverse=True)
-    total = len(scored)
-    recommendations = [item[1] for item in scored[:limit]]
+    if not scored:
+        discover_result = await db.execute(
+            select(User).where(
+                User.id != current_user.id,
+                User.id.notin_(list(excluded)),
+                User.is_suspended.is_(False),
+                User.is_banned.is_(False),
+            ).order_by(User.created_at.desc()).limit(max(limit, 50))
+        )
+        for u in discover_result.scalars().all():
+            scored.append(
+                (
+                    1,
+                    u.created_at,
+                    UserRecommendation(
+                        id=u.id,
+                        name=u.name,
+                        role=u.role.value if hasattr(u.role, "value") else u.role,
+                        email=u.email,
+                        avatar=u.profile_image,
+                        bio=u.bio,
+                        skills=u.skills or [],
+                        match="50%",
+                        following=u.id in followed_ids,
+                        country=u.country,
+                        city=getattr(u, "city", None),
+                        state=getattr(u, "state", None),
+                        college=u.college,
+                        company=u.company,
+                        role_details=u.role_details,
+                        match_factors=["Discover new members on RConnectX"],
+                        is_verified=bool(getattr(u, "is_verified", False)),
+                    ),
+                )
+            )
+        if scored:
+            count_result = await db.execute(
+                select(func.count()).select_from(User).where(
+                    User.id != current_user.id,
+                    User.id.notin_(list(excluded)),
+                    User.is_suspended.is_(False),
+                    User.is_banned.is_(False),
+                )
+            )
+            total = int(count_result.scalar() or len(scored))
+        else:
+            total = 0
+    else:
+        total = len(scored)
+
+    scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    recommendations = [item[2] for item in scored[:limit]]
     return recommendations, total
 
 

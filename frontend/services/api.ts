@@ -592,6 +592,9 @@ export const adminAPI = {
     api.post(`/admin/verification/${id}/approve`, { note }),
   rejectVerification: (id: string, note?: string) =>
     api.post(`/admin/verification/${id}/reject`, { note }),
+  schools: () => api.get('/admin/schools'),
+  approveSchool: (id: string) => api.patch(`/admin/schools/${id}/approve`),
+  rejectSchool: (id: string) => api.patch(`/admin/schools/${id}/reject`),
   referrals: () => api.get('/admin/referrals'),
   reports: (params?: { status?: string; type?: string }) => {
     const search = new URLSearchParams()

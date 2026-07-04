@@ -23,6 +23,7 @@ import { opportunityTypeLabel } from '@/lib/ecosystem'
 import { formatTimeAgo } from '@/lib/utils/format'
 import { isOpportunityActive, workModeLabel } from '@/lib/utils/opportunity'
 import { useAuthStore } from '@/lib/store'
+import { useAuthHydrated } from '@/lib/hooks/use-auth-hydrated'
 
 function OpportunityCard({ post, index }: { post: ApiPost; index: number }) {
   const queryClient = useQueryClient()
@@ -125,14 +126,15 @@ function OpportunityCard({ post, index }: { post: ApiPost; index: number }) {
 }
 
 export function TrendingOpportunitiesWidget() {
+  const hydrated = useAuthHydrated()
   const token = useAuthStore((s) => s.token)
+  const authReady = hydrated && !!token
 
   const opportunitiesQuery = useQuery({
     queryKey: ['dashboard', 'trending-opportunities'],
     queryFn: async () => {
       const { data } = await postsAPI.getFeed(1, 50, {
-        filter: 'ecosystem',
-        ecosystemCategory: 'opportunities',
+        postType: 'opportunity',
       })
       const posts = (data.posts ?? []) as ApiPost[]
       return posts
@@ -140,7 +142,7 @@ export function TrendingOpportunitiesWidget() {
         .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
         .slice(0, 5)
     },
-    enabled: !!token,
+    enabled: authReady,
     staleTime: 1000 * 60 * 3,
     refetchOnMount: 'always',
   })
@@ -165,7 +167,13 @@ export function TrendingOpportunitiesWidget() {
 
       {opportunitiesQuery.isLoading && <CardSkeleton count={3} />}
 
-      {!opportunitiesQuery.isLoading && opportunities.length === 0 && (
+      {opportunitiesQuery.isError && (
+        <p className="text-sm text-destructive">
+          Could not load opportunities. Please refresh the page.
+        </p>
+      )}
+
+      {!opportunitiesQuery.isLoading && !opportunitiesQuery.isError && opportunities.length === 0 && (
         <motion.div
           initial={{ opacity: 0, scale: 0.98 }}
           animate={{ opacity: 1, scale: 1 }}

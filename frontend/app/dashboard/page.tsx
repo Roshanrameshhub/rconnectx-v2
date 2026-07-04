@@ -25,6 +25,7 @@ import { dashboardAPI, notificationsAPI, messagesAPI, meetingsAPI, connectionsAP
 import { newsAPI } from '@/services/news-api'
 import { useAuthStore } from '@/lib/store'
 import { useProtectedRoute } from '@/lib/hooks/use-protected-route'
+import { useAuthHydrated } from '@/lib/hooks/use-auth-hydrated'
 import { queryKeys } from '@/lib/query-keys'
 import { mapPostToFeedView, type FeedPostView } from '@/lib/mappers/posts'
 import { getInitials, formatTimeAgo } from '@/lib/utils/format'
@@ -35,8 +36,10 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 
 export default function DashboardPage() {
   useProtectedRoute()
+  const hydrated = useAuthHydrated()
   const user = useAuthStore((s) => s.user)
   const token = useAuthStore((s) => s.token)
+  const authReady = hydrated && !!token
   const queryClient = useQueryClient()
   const acceptConnection = useAcceptConnection()
   const rejectConnection = useRejectConnection()
@@ -53,7 +56,7 @@ export default function DashboardPage() {
       const { data } = await dashboardAPI.get()
       return data as ApiDashboard
     },
-    enabled: !!token,
+    enabled: authReady,
     staleTime: 1000 * 60 * 2,
     refetchOnMount: 'always',
   })
@@ -122,6 +125,7 @@ export default function DashboardPage() {
       const { data } = await connectionsAPI.received()
       return (data.connections ?? []) as ApiConnectionRequest[]
     },
+    enabled: authReady,
     staleTime: 1000 * 60 * 3,
   })
 
@@ -131,7 +135,7 @@ export default function DashboardPage() {
       const { data } = await usersAPI.streak()
       return data as { current_streak: number; longest_streak: number }
     },
-    enabled: !!token,
+    enabled: authReady,
     staleTime: 1000 * 60,
   })
 
@@ -400,7 +404,20 @@ export default function DashboardPage() {
             </div>
             <div className="space-y-3">
               {dashboardQuery.isLoading && <CardSkeleton count={3} />}
-              {!dashboardQuery.isLoading && recentActivity.length === 0 && (
+              {dashboardQuery.isError && (
+                <div className="text-center py-8 px-4">
+                  <p className="text-sm text-destructive">Could not load recent activity.</p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="mt-3"
+                    onClick={() => void dashboardQuery.refetch()}
+                  >
+                    Retry
+                  </Button>
+                </div>
+              )}
+              {!dashboardQuery.isLoading && !dashboardQuery.isError && recentActivity.length === 0 && (
                 <div className="text-center py-8 px-4">
                   <p className="text-sm text-muted-foreground">No recent activity yet.</p>
                 </div>
@@ -441,7 +458,21 @@ export default function DashboardPage() {
                 </div>
               </div>
               <div className="space-y-4">
-                {dashboard?.recommendations?.map((recommendation: any) => (
+                {dashboardQuery.isLoading && <CardSkeleton count={3} />}
+                {dashboardQuery.isError && (
+                  <div className="text-center py-4">
+                    <p className="text-sm text-destructive">Could not load recommendations.</p>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="mt-2"
+                      onClick={() => void dashboardQuery.refetch()}
+                    >
+                      Retry
+                    </Button>
+                  </div>
+                )}
+                {!dashboardQuery.isLoading && !dashboardQuery.isError && dashboard?.recommendations?.map((recommendation: any) => (
                   <div key={recommendation.id} className="glass-card p-4">
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-start gap-3 min-w-0 flex-1">
@@ -458,7 +489,10 @@ export default function DashboardPage() {
                           {recommendation.match != null && (
                             <span className="inline-flex items-center gap-1 text-[10px] font-bold text-primary bg-primary/10 border border-primary/20 px-2 py-0.5 rounded-full mt-2">
                               <Sparkles className="w-3 h-3" />
-                              {recommendation.match}% match
+                              {String(recommendation.match).includes('%')
+                                ? recommendation.match
+                                : `${recommendation.match}%`}{' '}
+                              match
                             </span>
                           )}
                           {recommendation.match_factors?.[0] && (
@@ -472,7 +506,7 @@ export default function DashboardPage() {
                     </div>
                   </div>
                 ))}
-                {dashboard?.recommendations?.length === 0 && (
+                {!dashboardQuery.isLoading && !dashboardQuery.isError && dashboard?.recommendations?.length === 0 && (
                   <p className="text-sm text-muted-foreground">No recommendations available yet.</p>
                 )}
                 {dashboard?.recommendations_has_more && (

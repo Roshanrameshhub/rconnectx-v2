@@ -16,6 +16,7 @@ import {
   Settings,
   LogOut,
   Flame,
+  School,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useAuthStore } from '@/lib/store'
@@ -28,6 +29,7 @@ const ADMIN_NAV = [
   { href: '/admin/broadcast', label: 'Broadcast Center', icon: Radio },
   { href: '/admin/content', label: 'Content Center', icon: Pin },
   { href: '/admin/verification', label: 'Verification', icon: ShieldCheck },
+  { href: '/admin/schools', label: 'Schools', icon: School },
   { href: '/admin/referrals', label: 'Referrals', icon: Share2 },
   { href: '/admin/reports', label: 'Reports', icon: Flag },
   { href: '/admin/sessions', label: 'Sessions', icon: Calendar },
