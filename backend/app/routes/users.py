@@ -150,6 +150,9 @@ async def _fetch_relationship_recommendations(
         )
         candidate_ids.update(fallback_result.scalars().all())
 
+    if not candidate_ids:
+        return [], 0
+
     user_query = select(User).where(
         User.id.in_(list(candidate_ids)),
         User.id.notin_(list(excluded)),

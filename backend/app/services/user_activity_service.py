@@ -139,23 +139,28 @@ async def fetch_user_recent_activity(
                 )
             )
 
-    # ✅ FIXED: Use host_id instead of organizer_id
     meetings_result = await db.execute(
         select(Meeting)
-        .options(selectinload(Meeting.host), selectinload(Meeting.speaker))  # ✅ Use host and speaker
-        .where(Meeting.host_id == user_id)  # ✅ Use host_id
+        .options(selectinload(Meeting.organizer), selectinload(Meeting.invitee))
+        .where(or_(Meeting.organizer_id == user_id, Meeting.invitee_id == user_id))
         .order_by(desc(Meeting.created_at))
         .limit(per_source)
     )
     for meeting in meetings_result.scalars().all():
+        if meeting.organizer_id == user_id:
+            peer = meeting.invitee
+            title = f"Scheduled a session with {_peer_name(peer)}"
+        else:
+            peer = meeting.organizer
+            title = f"Invited to a session by {_peer_name(peer)}"
         items.append(
             UserActivityItem(
                 id=f"meeting-{meeting.id}",
                 type="meeting_scheduled",
-                title=f"Scheduled a session with {_peer_name(meeting.speaker)}",
+                title=title,
                 description=meeting.title,
                 occurred_at=meeting.created_at,
-                link="/sessions",
+                link="/meetings",
             )
         )
 
@@ -179,7 +184,7 @@ async def fetch_user_recent_activity(
 
     referrals_result = await db.execute(
         select(Referral)
-        .options(selectinload(Referral.referred))
+        .options(selectinload(Referral.referred_user))
         .where(Referral.referrer_id == user_id)
         .order_by(desc(Referral.created_at))
         .limit(per_source)
@@ -190,7 +195,7 @@ async def fetch_user_recent_activity(
                 id=f"referral-{ref.id}",
                 type="referral_joined",
                 title="A new member joined using your referral code",
-                description=_peer_name(ref.referred),
+                description=_peer_name(ref.referred_user),
                 occurred_at=ref.created_at,
                 link=f"/users/{ref.referred_id}" if ref.referred_id else None,
             )

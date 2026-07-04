@@ -276,7 +276,7 @@ def _meeting_response(meeting: Meeting) -> dict:
         "invitee_id": meeting.invitee_id,
         "title": meeting.title,
         "description": meeting.description,
-        "start_time": meeting.start_time,
+        "scheduled_at": meeting.scheduled_at,
         "meeting_type": meeting.meeting_type,
         "duration_minutes": meeting.duration_minutes or 60,
         "meet_link": meeting.meet_link or "",
@@ -316,7 +316,7 @@ async def create_meeting(
     meet_link, calendar_event_id = await _provision_meet_link(
         title=body.title,
         description=description,
-        start_time=body.start_time,
+        start_time=body.scheduled_at,
         duration_minutes=body.duration_minutes,
         user_time_zone=user_time_zone,
     )
@@ -327,7 +327,7 @@ async def create_meeting(
         invitee_id=body.invitee_id,
         title=body.title,
         description=body.description,
-        start_time=body.start_time,
+        scheduled_at=body.scheduled_at,
         meeting_type=body.meeting_type,
         duration_minutes=body.duration_minutes,
         meet_link=meet_link,
@@ -344,7 +344,7 @@ async def create_meeting(
         body.invitee_id,
         (
             f"{current_user.name} scheduled a session with you: "
-            f"'{body.title}' at {body.start_time.strftime('%Y-%m-%d %H:%M UTC')}."
+            f"'{body.title}' at {body.scheduled_at.strftime('%Y-%m-%d %H:%M UTC')}."
             f"{link_text}"
         ),
     )
@@ -509,14 +509,14 @@ async def reschedule_meeting(
             event_id=meeting.calendar_event_id,
             title=title,
             description=description,
-            start_time=body.start_time,
+            start_time=body.scheduled_at,
             duration_minutes=duration,
             user_time_zone=user_time_zone,
         )
         if updated_link:
             meeting.meet_link = updated_link
 
-    meeting.start_time = body.start_time
+    meeting.scheduled_at = body.scheduled_at
     meeting.duration_minutes = duration
     meeting.title = title
     if body.description is not None:
@@ -535,7 +535,7 @@ async def reschedule_meeting(
         other_id,
         (
             f"{current_user.name} rescheduled the session '{meeting.title}' "
-            f"to {body.start_time.strftime('%Y-%m-%d %H:%M UTC')}."
+            f"to {body.scheduled_at.strftime('%Y-%m-%d %H:%M UTC')}."
         ),
     )
     await db.flush()
@@ -560,7 +560,7 @@ async def list_meetings(
                 Meeting.invitee_id == current_user.id,
             )
         )
-        .order_by(Meeting.start_time.asc())
+        .order_by(Meeting.scheduled_at.asc())
     )
     result = await db.execute(stmt)
     meetings = [MeetingResponse.model_validate(m) for m in result.scalars().all()]

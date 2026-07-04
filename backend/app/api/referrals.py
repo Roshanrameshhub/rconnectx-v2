@@ -84,7 +84,7 @@ async def apply_referral_code(
     
     # Check if user already used a referral
     existing = await db.execute(
-        select(Referral).where(Referral.referred_user_id == current_user.id)
+        select(Referral).where(Referral.referred_id == current_user.id)
     )
     if existing.scalar_one_or_none():
         raise HTTPException(status_code=400, detail="Referral already applied")
@@ -93,7 +93,7 @@ async def apply_referral_code(
     referral = Referral(
         id=uuid.uuid4(),
         referrer_id=referrer.id,
-        referred_user_id=current_user.id,
+        referred_id=current_user.id,
         referral_code=code,
         status=ReferralStatus.pending,
         source="direct",
@@ -210,7 +210,7 @@ async def get_my_referrals(
     
     result = await db.execute(
         select(Referral, User)
-        .join(User, Referral.referred_user_id == User.id)
+        .join(User, Referral.referred_id == User.id)
         .where(Referral.referrer_id == current_user.id)
         .order_by(Referral.referred_at.desc())
     )
@@ -252,7 +252,7 @@ async def get_all_referrals(
     result = await db.execute(
         select(Referral, User, User)
         .join(User, Referral.referrer_id == User.id)
-        .join(User, Referral.referred_user_id == User.id)
+        .join(User, Referral.referred_id == User.id)
         .order_by(Referral.referred_at.desc())
         .limit(limit)
         .offset(offset)
@@ -338,7 +338,7 @@ async def get_referral_analytics(
     recent_result = await db.execute(
         select(Referral, User, User)
         .join(User, Referral.referrer_id == User.id)
-        .join(User, Referral.referred_user_id == User.id)
+        .join(User, Referral.referred_id == User.id)
         .order_by(Referral.referred_at.desc())
         .limit(20)
     )

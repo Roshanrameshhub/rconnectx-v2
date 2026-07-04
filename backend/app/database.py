@@ -562,6 +562,40 @@ async def _apply_schema_patches(conn) -> None:
     )
     await conn.execute(text("ALTER TABLE notifications ADD COLUMN IF NOT EXISTS opened_at TIMESTAMPTZ"))
 
+    # Referrals extended columns (optional on legacy DBs)
+    await conn.execute(text("ALTER TABLE referrals ADD COLUMN IF NOT EXISTS referral_code VARCHAR(20)"))
+    await conn.execute(text("ALTER TABLE referrals ADD COLUMN IF NOT EXISTS status VARCHAR(20)"))
+    await conn.execute(text("ALTER TABLE referrals ADD COLUMN IF NOT EXISTS referred_at TIMESTAMPTZ"))
+    await conn.execute(text("ALTER TABLE referrals ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ"))
+    await conn.execute(text("ALTER TABLE referrals ADD COLUMN IF NOT EXISTS rewarded_at TIMESTAMPTZ"))
+    await conn.execute(text("ALTER TABLE referrals ADD COLUMN IF NOT EXISTS source VARCHAR(50)"))
+    await conn.execute(text("ALTER TABLE referrals ADD COLUMN IF NOT EXISTS ip_address VARCHAR(50)"))
+    await conn.execute(text("ALTER TABLE referrals ADD COLUMN IF NOT EXISTS user_agent VARCHAR(255)"))
+    await conn.execute(text("ALTER TABLE referrals ADD COLUMN IF NOT EXISTS reward_points INTEGER"))
+    await conn.execute(text("ALTER TABLE referrals ADD COLUMN IF NOT EXISTS reward_type VARCHAR(50)"))
+    await conn.execute(text("ALTER TABLE referrals ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ"))
+
+    # Meetings legacy live-session columns
+    await conn.execute(text("ALTER TABLE meetings ADD COLUMN IF NOT EXISTS host_id UUID REFERENCES users(id)"))
+    await conn.execute(text("ALTER TABLE meetings ADD COLUMN IF NOT EXISTS speaker_id UUID REFERENCES users(id)"))
+    await conn.execute(text("ALTER TABLE meetings ADD COLUMN IF NOT EXISTS meeting_link VARCHAR(255)"))
+    await conn.execute(text("ALTER TABLE meetings ADD COLUMN IF NOT EXISTS end_time TIMESTAMPTZ"))
+    await conn.execute(text("ALTER TABLE meetings ADD COLUMN IF NOT EXISTS max_attendees INTEGER DEFAULT 100"))
+    await conn.execute(text("ALTER TABLE meetings ADD COLUMN IF NOT EXISTS recording_url VARCHAR(500)"))
+    # Align scheduled_at column name if older rows used start_time
+    await conn.execute(
+        text(
+            "DO $$ BEGIN "
+            "IF EXISTS (SELECT 1 FROM information_schema.columns "
+            "WHERE table_name='meetings' AND column_name='start_time') "
+            "AND NOT EXISTS (SELECT 1 FROM information_schema.columns "
+            "WHERE table_name='meetings' AND column_name='scheduled_at') THEN "
+            "ALTER TABLE meetings RENAME COLUMN start_time TO scheduled_at; "
+            "END IF; "
+            "END $$;"
+        )
+    )
+
 
 async def init_db() -> None:
     async with engine.begin() as conn:
