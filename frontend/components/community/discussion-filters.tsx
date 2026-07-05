@@ -1,7 +1,9 @@
 'use client'
 
-import { Flame, Clock, TrendingUp, MessageCircle, HelpCircle, CheckCircle2, Filter } from 'lucide-react'
+import { Flame, Clock, TrendingUp, MessageCircle, HelpCircle, CheckCircle2, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { CommunitySearch } from '@/components/community/community-search'
+import { COMMUNITY_CARD } from '@/lib/community/layout'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -24,6 +26,9 @@ interface DiscussionFiltersBarProps {
   onSortChange: (sort: DiscussionSort) => void
   filters: DiscussionFilters
   onFiltersChange: (filters: DiscussionFilters) => void
+  searchQuery?: string
+  onSearchChange?: (query: string) => void
+  onReset?: () => void
 }
 
 const SORT_OPTIONS: { id: DiscussionSort; label: string; icon: typeof Flame }[] = [
@@ -32,7 +37,7 @@ const SORT_OPTIONS: { id: DiscussionSort; label: string; icon: typeof Flame }[] 
   { id: 'top', label: 'Top', icon: TrendingUp },
   { id: 'trending', label: 'Trending', icon: TrendingUp },
   { id: 'most_liked', label: 'Most Liked', icon: TrendingUp },
-  { id: 'most_commented', label: 'Most Commented', icon: MessageCircle },
+  { id: 'most_commented', label: 'Most Discussed', icon: MessageCircle },
   { id: 'unanswered', label: 'Unanswered', icon: HelpCircle },
   { id: 'solved', label: 'Solved', icon: CheckCircle2 },
 ]
@@ -42,67 +47,82 @@ export function DiscussionFiltersBar({
   onSortChange,
   filters,
   onFiltersChange,
+  searchQuery = '',
+  onSearchChange,
+  onReset,
 }: DiscussionFiltersBarProps) {
+  const hasActiveFilters =
+    filters.unanswered || filters.solved || filters.pinnedOnly || sortBy !== 'hot' || searchQuery.length > 0
+
   return (
-    <div className="mb-4 flex flex-wrap items-center gap-2">
-      {SORT_OPTIONS.slice(0, 3).map((opt) => (
-        <Button
-          key={opt.id}
-          variant={sortBy === opt.id ? 'default' : 'outline'}
-          size="sm"
-          onClick={() => onSortChange(opt.id)}
-          className={sortBy === opt.id ? 'glow-primary' : ''}
-        >
-          <opt.icon className="mr-2 h-4 w-4" />
-          {opt.label}
-        </Button>
-      ))}
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm">
-            <Filter className="mr-2 h-4 w-4" />
-            More filters
+    <div className={`${COMMUNITY_CARD} flex flex-col gap-4 p-4 md:flex-row md:items-center md:justify-between`}>
+      {onSearchChange && (
+        <div className="w-full md:max-w-xs">
+          <CommunitySearch value={searchQuery} onChange={onSearchChange} />
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2">
+        {SORT_OPTIONS.slice(0, 4).map((opt) => (
+          <Button
+            key={opt.id}
+            variant={sortBy === opt.id ? 'default' : 'outline'}
+            size="sm"
+            onClick={() => onSortChange(opt.id)}
+            className={sortBy === opt.id ? 'glow-primary' : ''}
+          >
+            <opt.icon className="mr-1.5 h-3.5 w-3.5" />
+            {opt.label}
           </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-52">
-          <DropdownMenuLabel>Sort by</DropdownMenuLabel>
-          {SORT_OPTIONS.slice(3).map((opt) => (
+        ))}
+
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="sm">
+              More
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-52">
+            <DropdownMenuLabel>Sort by</DropdownMenuLabel>
+            {SORT_OPTIONS.slice(4).map((opt) => (
+              <DropdownMenuCheckboxItem
+                key={opt.id}
+                checked={sortBy === opt.id}
+                onCheckedChange={() => onSortChange(opt.id)}
+              >
+                {opt.label}
+              </DropdownMenuCheckboxItem>
+            ))}
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>Filters</DropdownMenuLabel>
             <DropdownMenuCheckboxItem
-              key={opt.id}
-              checked={sortBy === opt.id}
-              onCheckedChange={() => onSortChange(opt.id)}
+              checked={filters.unanswered}
+              onCheckedChange={(checked) => onFiltersChange({ ...filters, unanswered: checked })}
             >
-              {opt.label}
+              Unanswered only
             </DropdownMenuCheckboxItem>
-          ))}
-          <DropdownMenuSeparator />
-          <DropdownMenuLabel>Filters</DropdownMenuLabel>
-          <DropdownMenuCheckboxItem
-            checked={filters.unanswered}
-            onCheckedChange={(checked) =>
-              onFiltersChange({ ...filters, unanswered: checked })
-            }
-          >
-            Unanswered only
-          </DropdownMenuCheckboxItem>
-          <DropdownMenuCheckboxItem
-            checked={filters.solved}
-            onCheckedChange={(checked) =>
-              onFiltersChange({ ...filters, solved: checked })
-            }
-          >
-            Solved only
-          </DropdownMenuCheckboxItem>
-          <DropdownMenuCheckboxItem
-            checked={filters.pinnedOnly}
-            onCheckedChange={(checked) =>
-              onFiltersChange({ ...filters, pinnedOnly: checked })
-            }
-          >
-            Pinned only
-          </DropdownMenuCheckboxItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+            <DropdownMenuCheckboxItem
+              checked={filters.solved}
+              onCheckedChange={(checked) => onFiltersChange({ ...filters, solved: checked })}
+            >
+              Solved only
+            </DropdownMenuCheckboxItem>
+            <DropdownMenuCheckboxItem
+              checked={filters.pinnedOnly}
+              onCheckedChange={(checked) => onFiltersChange({ ...filters, pinnedOnly: checked })}
+            >
+              Pinned only
+            </DropdownMenuCheckboxItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        {onReset && hasActiveFilters && (
+          <Button variant="ghost" size="sm" onClick={onReset}>
+            <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
+            Reset
+          </Button>
+        )}
+      </div>
     </div>
   )
 }

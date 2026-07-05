@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { motion } from 'framer-motion'
 import { Hash, Sparkles, UserPlus, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { COMMUNITY_HERO_GRADIENT, COMMUNITY_PAGE_TITLE } from '@/lib/community/layout'
 import type { ApiCommunity } from '@/lib/types/api'
 
 interface CommunityHeroProps {
@@ -19,24 +20,20 @@ export function CommunityHero({
 }: CommunityHeroProps) {
   const memberCommunities = communities.filter((c) => c.is_member)
   const totalMembers = communities.reduce((sum, c) => sum + (c.member_count ?? 0), 0)
-  const todayPosts = discussionCount
 
   return (
     <motion.section
       initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.5 }}
-      className="relative overflow-hidden rounded-3xl border border-border/40 bg-gradient-to-br from-primary/10 via-background/80 to-violet-500/10 p-6 md:p-8 shadow-xl backdrop-blur-xl"
+      className={COMMUNITY_HERO_GRADIENT}
     >
       <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-primary/20 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-12 -left-12 h-40 w-40 rounded-full bg-violet-500/15 blur-3xl" />
       <div className="relative grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <div>
           <p className="mb-2 text-xs font-semibold uppercase tracking-[0.2em] text-primary">Community Hub</p>
-          <h1 className="text-2xl font-bold text-foreground md:text-3xl">
-            Connect, discuss, and grow together
-          </h1>
-          <p className="mt-3 max-w-xl text-sm text-muted-foreground leading-relaxed">
+          <h2 className={COMMUNITY_PAGE_TITLE}>Connect, discuss, and grow together</h2>
+          <p className="mt-3 max-w-xl text-base leading-relaxed text-muted-foreground">
             Join vibrant communities, follow trending discussions, and collaborate with founders,
             developers, and builders across the RConnectX network.
           </p>
@@ -58,7 +55,7 @@ export function CommunityHero({
               </Link>
             </Button>
             <Button variant="outline" asChild>
-              <Link href="/network?tab=communities">Explore Communities</Link>
+              <Link href="/network?tab=communities">Explore Network</Link>
             </Button>
           </div>
         </div>
@@ -66,7 +63,7 @@ export function CommunityHero({
           {[
             { label: 'Communities', value: memberCommunities.length, icon: Sparkles },
             { label: 'Members', value: totalMembers, icon: Users },
-            { label: "Today's posts", value: todayPosts, icon: Hash },
+            { label: "Today's posts", value: discussionCount, icon: Hash },
             { label: 'Trending tags', value: trendingTags.length, icon: Hash },
           ].map((stat, i) => (
             <motion.div

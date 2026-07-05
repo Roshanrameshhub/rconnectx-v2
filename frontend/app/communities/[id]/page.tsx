@@ -1,16 +1,19 @@
 'use client'
 
 import { use, useState } from 'react'
-import Link from 'next/link'
-import { ArrowLeft, Flame, Pin, Plus, TrendingUp } from 'lucide-react'
+import { Flame, MessageSquare, Pin, TrendingUp } from 'lucide-react'
 import { toast } from 'sonner'
 import { AppShell } from '@/components/layout/app-shell'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { CardSkeleton } from '@/components/ui/loading-skeleton'
+import { CommunityPageHeader } from '@/components/community/community-page-header'
+import { CommunityDetailHero } from '@/components/community/community-detail-hero'
+import { CommunityErrorCard } from '@/components/community/community-error-card'
+import { DiscussionSectionCard } from '@/components/community/discussion-section-card'
 import { DiscussionCard, type DiscussionView } from '@/components/community/discussion-card'
-import { DISCUSSION_PANEL_CLASS } from '@/lib/community/discussion-styles'
+import { COMMUNITY_CARD, COMMUNITY_CONTAINER, COMMUNITY_STACK } from '@/lib/community/layout'
 import { shareDiscussionLink } from '@/lib/community/share-discussion'
 import { useProtectedRoute } from '@/lib/hooks/use-protected-route'
 import {
@@ -34,48 +37,10 @@ function toDiscussionView(d: ApiDiscussion, category: string): DiscussionView {
   }
 }
 
-function DiscussionSection({
-  title,
-  icon: Icon,
-  items,
-  category,
-  onLike,
-  onShare,
-  likePending,
-}: {
-  title: string
-  icon: React.ComponentType<{ className?: string }>
-  items: ApiDiscussion[]
-  category: string
-  onLike: (id: string) => void
-  onShare: (discussion: DiscussionView) => void
-  likePending: boolean
-}) {
-  if (items.length === 0) return null
-  return (
-    <div className="space-y-3">
-      <h3 className="flex items-center gap-2 text-sm font-semibold text-muted-foreground">
-        <Icon className="h-4 w-4" />
-        {title}
-      </h3>
-      {items.map((d) => (
-        <DiscussionCard
-          key={`${title}-${d.id}`}
-          discussion={toDiscussionView(d, category)}
-          variant="compact"
-          onLike={onLike}
-          onShare={onShare}
-          likePending={likePending}
-        />
-      ))}
-    </div>
-  )
-}
-
 export default function CommunityDetailPage({ params }: { params: Promise<{ id: string }> }) {
   useProtectedRoute()
   const { id } = use(params)
-  const { data: community, isLoading, refetch: refetchCommunity } = useCommunity(id)
+  const { data: community, isLoading, isError, refetch: refetchCommunity } = useCommunity(id)
   const isMember = community?.is_member ?? false
   const { data: discussionData, refetch: refetchDiscussions } = useDiscussions(id, 'recent', isMember)
   const join = useJoinCommunity()
@@ -86,6 +51,8 @@ export default function CommunityDetailPage({ params }: { params: Promise<{ id: 
   const [showForm, setShowForm] = useState(false)
   const [title, setTitle] = useState('')
   const [content, setContent] = useState('')
+
+  const categoryName = community?.name ?? 'Community'
 
   const handleJoin = async () => {
     try {
@@ -142,149 +109,122 @@ export default function CommunityDetailPage({ params }: { params: Promise<{ id: 
 
   if (isLoading) {
     return (
-      <AppShell>
-        <CardSkeleton count={3} />
+      <AppShell mainClassName="p-0">
+        <div className={COMMUNITY_CONTAINER}>
+          <CardSkeleton count={3} />
+        </div>
       </AppShell>
     )
   }
 
-  const categoryName = community?.name ?? 'Community'
+  if (isError || !community) {
+    return (
+      <AppShell mainClassName="p-0">
+        <div className={`${COMMUNITY_CONTAINER} ${COMMUNITY_STACK}`}>
+          <CommunityPageHeader
+            title="Community"
+            backFallbackHref="/community"
+            breadcrumbs={[
+              { label: 'Network', href: '/network' },
+              { label: 'Communities', href: '/community' },
+            ]}
+          />
+          <CommunityErrorCard title="Community not found" onRetry={() => refetchCommunity()} />
+        </div>
+      </AppShell>
+    )
+  }
+
+  const renderDiscussions = (items: ApiDiscussion[], sectionKey: string) =>
+    items.map((d, i) => (
+      <DiscussionCard
+        key={`${sectionKey}-${d.id}`}
+        discussion={toDiscussionView(d, categoryName)}
+        index={i}
+        onLike={handleLike}
+        onShare={handleShare}
+        likePending={likeDiscussion.isPending && likeDiscussion.variables === d.id}
+      />
+    ))
 
   return (
-    <AppShell title={community?.name || 'Community'} mainClassName="p-0">
-      <div className="border-b border-border/50 bg-background/80 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-6xl items-center gap-3 px-6 py-4">
-          <Button variant="ghost" size="sm" asChild className="text-muted-foreground hover:text-foreground">
-            <Link href="/community">
-              <ArrowLeft className="mr-2 h-4 w-4" />
-              Back to Community
-            </Link>
-          </Button>
-        </div>
-      </div>
+    <AppShell title={community.name} mainClassName="p-0">
+      <div className={`${COMMUNITY_CONTAINER} ${COMMUNITY_STACK}`}>
+        <CommunityPageHeader
+          title={community.name}
+          backFallbackHref="/community"
+          breadcrumbs={[
+            { label: 'Network', href: '/network' },
+            { label: 'Communities', href: '/community' },
+            { label: community.name },
+          ]}
+        />
 
-      <div className="mx-auto max-w-6xl space-y-6 p-6">
-        {community && (
-          <div className={`${DISCUSSION_PANEL_CLASS} p-6`}>
-            <h1 className="text-2xl font-bold text-foreground">{community.name}</h1>
-            <p className="mt-2 text-muted-foreground">{community.description}</p>
-            <p className="mt-2 text-sm text-muted-foreground">{community.member_count} members</p>
-
-            {community.tags && community.tags.length > 0 && (
-              <div className="mt-3 flex flex-wrap gap-2">
-                {community.tags.map((tag) => (
-                  <span
-                    key={tag}
-                    className="rounded-full bg-secondary px-3 py-1 text-sm text-muted-foreground"
-                  >
-                    #{tag}
-                  </span>
-                ))}
-              </div>
-            )}
-
-            {community.activity && isMember && (
-              <div className="mt-4 grid grid-cols-2 gap-3 border-t border-border pt-4 sm:grid-cols-4">
-                <div className="text-center">
-                  <p className="text-lg font-semibold text-foreground">{community.activity.total_discussions}</p>
-                  <p className="text-xs text-muted-foreground">Discussions</p>
-                </div>
-                <div className="text-center">
-                  <p className="text-lg font-semibold text-foreground">{community.activity.discussions_this_week}</p>
-                  <p className="text-xs text-muted-foreground">This week</p>
-                </div>
-                <div className="text-center">
-                  <p className="text-lg font-semibold text-foreground">{community.activity.total_likes}</p>
-                  <p className="text-xs text-muted-foreground">Likes</p>
-                </div>
-                <div className="text-center">
-                  <p className="text-lg font-semibold text-foreground">{community.activity.total_comments}</p>
-                  <p className="text-xs text-muted-foreground">Comments</p>
-                </div>
-              </div>
-            )}
-
-            <div className="mt-4 flex gap-2">
-              {!isMember && (
-                <Button size="sm" onClick={handleJoin} disabled={join.isPending} className="glow-primary">
-                  Join
-                </Button>
-              )}
-              {isMember && (
-                <>
-                  <Button size="sm" variant="outline" onClick={handleLeave} disabled={leave.isPending}>
-                    Leave
-                  </Button>
-                  <Button size="sm" variant="outline" onClick={() => setShowForm(!showForm)}>
-                    <Plus className="mr-1 h-4 w-4" /> New discussion
-                  </Button>
-                </>
-              )}
-            </div>
-
-            {!isMember && (
-              <p className="mt-4 rounded-lg border border-border/50 bg-secondary/50 p-3 text-sm text-muted-foreground">
-                Join this community to participate in discussions and access community content.
-              </p>
-            )}
-          </div>
-        )}
+        <CommunityDetailHero
+          community={community}
+          isMember={isMember}
+          onJoin={handleJoin}
+          onLeave={handleLeave}
+          onCreateDiscussion={() => setShowForm(true)}
+          joinPending={join.isPending}
+          leavePending={leave.isPending}
+        />
 
         {isMember && showForm && (
-          <form onSubmit={handleDiscussion} className={`${DISCUSSION_PANEL_CLASS} space-y-3 p-4`}>
+          <form onSubmit={handleDiscussion} className={`${COMMUNITY_CARD} space-y-4`}>
+            <h2 className="text-xl font-semibold">Create Discussion</h2>
             <Input placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} required />
-            <Textarea placeholder="Content" value={content} onChange={(e) => setContent(e.target.value)} required />
-            <Button type="submit" className="glow-primary" disabled={createDiscussion.isPending}>
-              Post discussion
-            </Button>
+            <Textarea placeholder="What would you like to discuss?" value={content} onChange={(e) => setContent(e.target.value)} required className="min-h-[120px]" />
+            <div className="flex gap-2">
+              <Button type="button" variant="outline" onClick={() => setShowForm(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" className="glow-primary" disabled={createDiscussion.isPending}>
+                Post discussion
+              </Button>
+            </div>
           </form>
         )}
 
         {isMember && discussionData && (
-          <div className="space-y-8">
-            <DiscussionSection
-              title="Pinned"
-              icon={Pin}
-              items={discussionData.pinned}
-              category={categoryName}
-              onLike={handleLike}
-              onShare={handleShare}
-              likePending={likeDiscussion.isPending}
-            />
-            <DiscussionSection
-              title="Trending"
+          <div className="space-y-6">
+            {discussionData.pinned.length > 0 && (
+              <DiscussionSectionCard title="Pinned" icon={Pin}>
+                {renderDiscussions(discussionData.pinned, 'pinned')}
+              </DiscussionSectionCard>
+            )}
+
+            <DiscussionSectionCard
+              title="Trending Discussions"
               icon={Flame}
-              items={discussionData.trending.filter((d) => !d.is_pinned)}
-              category={categoryName}
-              onLike={handleLike}
-              onShare={handleShare}
-              likePending={likeDiscussion.isPending}
-            />
-            <DiscussionSection
-              title="Recent"
-              icon={TrendingUp}
-              items={discussionData.recent.filter((d) => !d.is_pinned)}
-              category={categoryName}
-              onLike={handleLike}
-              onShare={handleShare}
-              likePending={likeDiscussion.isPending}
-            />
-            <div className="space-y-3">
-              <h2 className="text-lg font-semibold text-foreground">All Discussions</h2>
-              {discussionData.discussions.map((d) => (
-                <DiscussionCard
-                  key={d.id}
-                  discussion={toDiscussionView(d, categoryName)}
-                  variant="compact"
-                  onLike={handleLike}
-                  onShare={handleShare}
-                  likePending={likeDiscussion.isPending}
-                />
-              ))}
-              {discussionData.discussions.length === 0 && (
-                <p className="text-sm text-muted-foreground">No discussions yet.</p>
-              )}
-            </div>
+              empty={discussionData.trending.filter((d) => !d.is_pinned).length === 0}
+              emptyAction={
+                isMember ? (
+                  <Button onClick={() => setShowForm(true)} className="glow-primary">
+                    Create Discussion
+                  </Button>
+                ) : undefined
+              }
+            >
+              {renderDiscussions(discussionData.trending.filter((d) => !d.is_pinned), 'trending')}
+            </DiscussionSectionCard>
+
+            <DiscussionSectionCard title="Recent Discussions" icon={TrendingUp}>
+              {renderDiscussions(discussionData.recent.filter((d) => !d.is_pinned), 'recent')}
+            </DiscussionSectionCard>
+
+            <DiscussionSectionCard
+              title="All Discussions"
+              icon={MessageSquare}
+              empty={discussionData.discussions.length === 0}
+              emptyAction={
+                <Button onClick={() => setShowForm(true)} className="glow-primary">
+                  Create Discussion
+                </Button>
+              }
+            >
+              {renderDiscussions(discussionData.discussions, 'all')}
+            </DiscussionSectionCard>
           </div>
         )}
       </div>

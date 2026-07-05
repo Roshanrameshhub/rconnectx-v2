@@ -1,18 +1,19 @@
 'use client'
 
 import { use, useState } from 'react'
-import Link from 'next/link'
-import { ArrowLeft, Pin } from 'lucide-react'
+import { Pin } from 'lucide-react'
 import { toast } from 'sonner'
 import { AppShell } from '@/components/layout/app-shell'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { CardSkeleton } from '@/components/ui/loading-skeleton'
+import { CommunityPageHeader } from '@/components/community/community-page-header'
+import { CommunityErrorCard } from '@/components/community/community-error-card'
 import { DiscussionActionBar } from '@/components/community/discussion-action-bar'
 import { DiscussionComments } from '@/components/community/discussion-comments'
 import { UserNameWithBadge } from '@/components/social/verified-badge'
 import { ReportModal } from '@/components/moderation/report-modal'
-import { DISCUSSION_CARD_CLASS, DISCUSSION_PANEL_CLASS } from '@/lib/community/discussion-styles'
+import { COMMUNITY_CARD, COMMUNITY_CONTAINER, COMMUNITY_STACK } from '@/lib/community/layout'
 import { copyDiscussionLink, shareDiscussionLink } from '@/lib/community/share-discussion'
 import { useProtectedRoute } from '@/lib/hooks/use-protected-route'
 import {
@@ -26,7 +27,7 @@ import { getMediaUrl } from '@/lib/config/api'
 export default function DiscussionDetailPage({ params }: { params: Promise<{ id: string }> }) {
   useProtectedRoute()
   const { id } = use(params)
-  const { data: discussion, isLoading } = useDiscussion(id)
+  const { data: discussion, isLoading, isError, refetch } = useDiscussion(id)
   const likeDiscussion = useLikeDiscussion()
   const shareDiscussion = useShareDiscussion()
   const [reportOpen, setReportOpen] = useState(false)
@@ -62,68 +63,66 @@ export default function DiscussionDetailPage({ params }: { params: Promise<{ id:
   if (isLoading) {
     return (
       <AppShell mainClassName="p-0">
-        <div className="mx-auto max-w-6xl p-6">
+        <div className={COMMUNITY_CONTAINER}>
           <CardSkeleton count={2} />
         </div>
       </AppShell>
     )
   }
 
-  if (!discussion) {
+  if (isError || !discussion) {
     return (
-      <AppShell title="Discussion not found" mainClassName="p-0">
-        <div className="mx-auto max-w-6xl p-6">
-          <Button variant="ghost" size="sm" asChild>
-            <Link href="/community" className="text-primary">
-              <ArrowLeft className="mr-2 h-4 w-4" />
-              Back to Community
-            </Link>
-          </Button>
+      <AppShell mainClassName="p-0">
+        <div className={`${COMMUNITY_CONTAINER} ${COMMUNITY_STACK}`}>
+          <CommunityPageHeader
+            title="Discussion"
+            backFallbackHref="/community"
+            breadcrumbs={[
+              { label: 'Network', href: '/network' },
+              { label: 'Communities', href: '/community' },
+            ]}
+          />
+          <CommunityErrorCard title="Discussion not found" onRetry={() => refetch()} />
         </div>
       </AppShell>
     )
   }
 
+  const breadcrumbs = [
+    { label: 'Network', href: '/network' },
+    { label: 'Communities', href: '/community' },
+    { label: discussion.community_name || 'Community', href: `/communities/${discussion.community_id}` },
+    { label: discussion.title },
+  ]
+
   return (
     <AppShell title={discussion.title} mainClassName="p-0">
-      <div className="border-b border-border/50 bg-background/80 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-6 py-4">
-          <Button variant="ghost" size="sm" asChild className="text-muted-foreground hover:text-foreground">
-            <Link href="/community">
-              <ArrowLeft className="mr-2 h-4 w-4" />
-              Back to Community
-            </Link>
-          </Button>
-          <span className="text-muted-foreground">·</span>
-          <Link
-            href={`/communities/${discussion.community_id}`}
-            className="text-sm text-muted-foreground transition-colors hover:text-primary"
-          >
-            {discussion.community_name || 'Community'}
-          </Link>
-        </div>
-      </div>
+      <div className={`${COMMUNITY_CONTAINER} ${COMMUNITY_STACK} pb-24 md:pb-6`}>
+        <CommunityPageHeader
+          title={discussion.title}
+          backFallbackHref={`/communities/${discussion.community_id}`}
+          backLabel="Back"
+          showCommunityBackLink
+          breadcrumbs={breadcrumbs}
+        />
 
-      <div className="mx-auto max-w-6xl space-y-6 p-6 pb-24 md:pb-6">
-        <article className={`${DISCUSSION_CARD_CLASS} p-6`}>
-          <div className="mb-3 flex flex-wrap items-center gap-2">
+        <article className={`${COMMUNITY_CARD} space-y-5`}>
+          <div className="flex flex-wrap items-center gap-2">
             {discussion.is_pinned && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium text-primary">
+              <span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-medium text-primary">
                 <Pin className="h-3 w-3" />
                 Pinned
               </span>
             )}
             {discussion.community_name && (
-              <span className="rounded-full bg-secondary/60 px-2 py-0.5 text-xs text-muted-foreground">
+              <span className="rounded-full bg-secondary/60 px-2.5 py-0.5 text-xs text-muted-foreground">
                 {discussion.community_name}
               </span>
             )}
           </div>
 
-          <h1 className="mb-4 text-2xl font-bold text-foreground md:text-3xl">{discussion.title}</h1>
-
-          <div className="mb-5 flex items-start gap-4">
-            <Avatar className="h-10 w-10">
+          <div className="flex items-start gap-4">
+            <Avatar className="h-11 w-11">
               <AvatarImage src={getMediaUrl(discussion.author.avatar)} />
               <AvatarFallback className="bg-primary/15 text-primary">
                 {getInitials(discussion.author.name)}
@@ -134,15 +133,15 @@ export default function DiscussionDetailPage({ params }: { params: Promise<{ id:
                 name={discussion.author.name}
                 role={discussion.author.role}
                 verified={discussion.author.is_verified}
-                className="font-semibold"
+                className="text-base font-semibold"
               />
               <p className="text-sm text-muted-foreground">{formatTimeAgo(discussion.created_at)}</p>
             </div>
           </div>
 
-          <p className="whitespace-pre-wrap text-foreground leading-relaxed">{discussion.content}</p>
+          <p className="whitespace-pre-wrap text-base leading-relaxed text-foreground">{discussion.content}</p>
 
-          <div className="mt-6 border-t border-border/40 pt-4">
+          <div className="border-t border-border/40 pt-4">
             <DiscussionActionBar
               discussionId={id}
               liked={discussion.liked}
@@ -159,14 +158,14 @@ export default function DiscussionDetailPage({ params }: { params: Promise<{ id:
             />
           </div>
 
-          <div className="mt-3 flex justify-end">
+          <div className="flex justify-end">
             <Button variant="ghost" size="sm" className="text-xs text-muted-foreground" onClick={() => setReportOpen(true)}>
               Report discussion
             </Button>
           </div>
         </article>
 
-        <section id="comments" className={`${DISCUSSION_PANEL_CLASS} p-6`}>
+        <section id="comments" className={COMMUNITY_CARD}>
           <DiscussionComments discussionId={id} />
         </section>
       </div>

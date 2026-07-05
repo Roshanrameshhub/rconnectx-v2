@@ -3,20 +3,21 @@
 import { Suspense, useCallback, useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { motion } from 'framer-motion'
-import { Hash, Plus, Sparkles } from 'lucide-react'
+import { Flame, MessageSquare, Plus, TrendingUp } from 'lucide-react'
 import { toast } from 'sonner'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { AppShell } from '@/components/layout/app-shell'
 import { CardSkeleton } from '@/components/ui/loading-skeleton'
+import { EmptyState } from '@/components/ui/empty-state'
 import { CommunityHero } from '@/components/community/community-hero'
-import { CommunitySearch, matchesSearch } from '@/components/community/community-search'
-import {
-  CommunityCategoryButton,
-  DiscussionCard,
-  type DiscussionView,
-} from '@/components/community/discussion-card'
+import { CommunityPageHeader } from '@/components/community/community-page-header'
+import { CommunityErrorCard } from '@/components/community/community-error-card'
+import { CommunityListCard } from '@/components/community/community-list-card'
+import { CategoryPills } from '@/components/community/category-pills'
+import { DiscussionSectionCard } from '@/components/community/discussion-section-card'
+import { matchesSearch } from '@/components/community/community-search'
+import { DiscussionCard, type DiscussionView } from '@/components/community/discussion-card'
 import {
   DiscussionFiltersBar,
   applyDiscussionFilters,
@@ -25,20 +26,25 @@ import {
   type DiscussionSort,
 } from '@/components/community/discussion-filters'
 import { shareDiscussionLink } from '@/lib/community/share-discussion'
+import { COMMUNITY_CONTAINER, COMMUNITY_SECTION_TITLE, COMMUNITY_STACK } from '@/lib/community/layout'
 import { communitiesAPI } from '@/services/api'
 import { useProtectedRoute } from '@/lib/hooks/use-protected-route'
-import { useLikeDiscussion, useShareDiscussion } from '@/lib/hooks/api/use-communities'
+import { useJoinCommunity, useLeaveCommunity, useLikeDiscussion, useShareDiscussion } from '@/lib/hooks/api/use-communities'
 import type { ApiCommunity, ApiDiscussion } from '@/lib/types/api'
+
+const DEFAULT_CATEGORIES = [
+  { id: 'all', label: 'All' },
+  { id: 'technology', label: 'Technology' },
+  { id: 'ai', label: 'AI' },
+  { id: 'startup', label: 'Startup' },
+  { id: 'business', label: 'Business' },
+  { id: 'design', label: 'Design' },
+  { id: 'open-source', label: 'Open Source' },
+]
 
 export default function CommunityPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="flex min-h-[50vh] items-center justify-center text-sm text-muted-foreground">
-          Loading community...
-        </div>
-      }
-    >
+    <Suspense fallback={<div className={`${COMMUNITY_CONTAINER} text-sm text-muted-foreground`}>Loading community...</div>}>
       <CommunityPageContent />
     </Suspense>
   )
@@ -47,10 +53,14 @@ export default function CommunityPage() {
 function CommunityPageContent() {
   useProtectedRoute()
   const searchParams = useSearchParams()
+  const queryClient = useQueryClient()
   const likeMutation = useLikeDiscussion()
   const shareMutation = useShareDiscussion()
+  const joinMutation = useJoinCommunity()
+  const leaveMutation = useLeaveCommunity()
 
-  const [selectedCategory, setSelectedCategory] = useState('All Topics')
+  const [selectedCategory, setSelectedCategory] = useState('all')
+  const [selectedCommunity, setSelectedCommunity] = useState('All Topics')
   const [sortBy, setSortBy] = useState<DiscussionSort>('hot')
   const [searchQuery, setSearchQuery] = useState(searchParams.get('search') ?? '')
   const [filters, setFilters] = useState<DiscussionFilters>({
@@ -101,17 +111,21 @@ function CommunityPageContent() {
   const communities = communitiesQuery.data ?? []
   const discussions = discussionsQuery.data ?? []
 
-  const categories = useMemo(
+  const categoryPills = useMemo(() => {
+    const tagPills = new Set<string>()
+    communities.forEach((c) => (c.tags || []).forEach((t) => tagPills.add(t.toLowerCase())))
+    const dynamic = DEFAULT_CATEGORIES.filter(
+      (c) => c.id === 'all' || tagPills.has(c.id) || communities.some((cm) => cm.name.toLowerCase().includes(c.id))
+    )
+    return dynamic
+  }, [communities])
+
+  const communityPills = useMemo(
     () => [
-      { name: 'All Topics', count: discussions.length, icon: Hash },
-      ...communities.slice(0, 5).map((c) => ({
-        name: c.name,
-        count: c.member_count,
-        icon: Sparkles,
-        communityId: c.id,
-      })),
+      { id: 'All Topics', label: 'All Topics' },
+      ...communities.slice(0, 8).map((c) => ({ id: c.name, label: c.name })),
     ],
-    [communities, discussions.length]
+    [communities]
   )
 
   const trendingTags = useMemo(() => {
@@ -121,15 +135,38 @@ function CommunityPageContent() {
   }, [communities])
 
   const filteredDiscussions = useMemo(() => {
-    let result = discussions.filter(
-      (d) =>
-        (selectedCategory === 'All Topics' || d.category === selectedCategory) &&
-        (matchesSearch(d.title, searchQuery) || matchesSearch(d.content, searchQuery))
-    )
+    let result = discussions.filter((d) => {
+      const communityMatch = selectedCommunity === 'All Topics' || d.category === selectedCommunity
+      const searchMatch = matchesSearch(d.title, searchQuery) || matchesSearch(d.content, searchQuery)
+      const tagMatch =
+        selectedCategory === 'all' ||
+        d.category.toLowerCase().includes(selectedCategory) ||
+        d.title.toLowerCase().includes(selectedCategory) ||
+        d.content.toLowerCase().includes(selectedCategory)
+      return communityMatch && searchMatch && tagMatch
+    })
     result = applyDiscussionFilters(result, filters)
     result = sortDiscussions(result, sortBy)
     return result
-  }, [discussions, selectedCategory, searchQuery, filters, sortBy])
+  }, [discussions, selectedCommunity, selectedCategory, searchQuery, filters, sortBy])
+
+  const recentDiscussions = useMemo(
+    () => [...filteredDiscussions].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()).slice(0, 5),
+    [filteredDiscussions]
+  )
+
+  const trendingDiscussions = useMemo(
+    () => filteredDiscussions.filter((d) => d.hot).slice(0, 5),
+    [filteredDiscussions]
+  )
+
+  const handleReset = () => {
+    setSortBy('hot')
+    setSearchQuery('')
+    setSelectedCategory('all')
+    setSelectedCommunity('All Topics')
+    setFilters({ unanswered: false, solved: false, pinnedOnly: false })
+  }
 
   const handleLike = useCallback(
     async (discussionId: string) => {
@@ -156,115 +193,182 @@ function CommunityPageContent() {
     [shareMutation]
   )
 
+  const handleJoinToggle = async (communityId: string) => {
+    const community = communities.find((c) => c.id === communityId)
+    if (!community) return
+    try {
+      if (community.is_member) {
+        await leaveMutation.mutateAsync(communityId)
+        toast.success('Left community')
+      } else {
+        await joinMutation.mutateAsync(communityId)
+        toast.success('Joined community')
+      }
+      await queryClient.invalidateQueries({ queryKey: ['communities'] })
+      await queryClient.invalidateQueries({ queryKey: ['community-feed'] })
+    } catch {
+      toast.error('Could not update membership')
+    }
+  }
+
   const loading = communitiesQuery.isLoading || discussionsQuery.isLoading
+  const hasError = communitiesQuery.isError || discussionsQuery.isError
 
   return (
     <AppShell title="Community" mainClassName="p-0">
-      <div className="border-b border-border/50 bg-background/80 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-6xl flex-col gap-4 px-6 py-4 md:flex-row md:items-center md:justify-between">
-          <h1 className="text-xl font-bold text-foreground">Community</h1>
-          <div className="flex flex-wrap items-center gap-3">
-            <CommunitySearch value={searchQuery} onChange={setSearchQuery} />
+      <div className={`${COMMUNITY_CONTAINER} ${COMMUNITY_STACK}`}>
+        <CommunityPageHeader
+          title="Communities"
+          backFallbackHref="/network?tab=communities"
+          breadcrumbs={[
+            { label: 'Network', href: '/network' },
+            { label: 'Communities' },
+          ]}
+          actions={
             <Link href="/communities/new">
               <Button className="glow-primary">
                 <Plus className="mr-2 h-4 w-4" />
                 New Community
               </Button>
             </Link>
-          </div>
-        </div>
-      </div>
-
-      <div className="mx-auto max-w-6xl space-y-6 p-6">
-        <CommunityHero
-          communities={communities}
-          discussionCount={discussions.length}
-          trendingTags={trendingTags}
+          }
         />
 
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-4">
-          <aside className="space-y-6">
-            <motion.div
-              className="rounded-2xl border border-border/40 bg-background/60 p-4 backdrop-blur-xl"
-              initial={{ opacity: 0, x: -16 }}
-              animate={{ opacity: 1, x: 0 }}
-            >
-              <h3 className="mb-3 font-semibold text-foreground">Categories</h3>
-              <div className="space-y-1">
-                {categories.map((cat) => (
-                  <CommunityCategoryButton
-                    key={cat.name}
-                    name={cat.name}
-                    count={cat.count}
-                    icon={cat.icon}
-                    selected={selectedCategory === cat.name}
-                    communityId={'communityId' in cat ? cat.communityId : undefined}
-                    onSelect={() => setSelectedCategory(cat.name)}
-                  />
-                ))}
-              </div>
-            </motion.div>
+        {hasError && (
+          <CommunityErrorCard
+            onRetry={() => {
+              void communitiesQuery.refetch()
+              void discussionsQuery.refetch()
+            }}
+          />
+        )}
 
-            <motion.div
-              className="rounded-2xl border border-border/40 bg-background/60 p-4 backdrop-blur-xl"
-              initial={{ opacity: 0, x: -16 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: 0.1 }}
-            >
-              <h3 className="mb-3 font-semibold text-foreground">Your Communities</h3>
-              <div className="space-y-2">
-                {communities.filter((c) => c.is_member).length === 0 && (
-                  <p className="text-sm text-muted-foreground">Join a community to see discussions here.</p>
-                )}
-                {communities
-                  .filter((c) => c.is_member)
-                  .slice(0, 5)
-                  .map((c) => (
-                    <Link
-                      key={c.id}
-                      href={`/communities/${c.id}`}
-                      className="block text-sm text-muted-foreground transition-colors hover:text-primary"
-                    >
-                      {c.name}
-                    </Link>
+        {!hasError && (
+          <>
+            <CommunityHero communities={communities} discussionCount={discussions.length} trendingTags={trendingTags} />
+
+            <div className="space-y-3">
+              <h2 className={COMMUNITY_SECTION_TITLE}>Browse by topic</h2>
+              <CategoryPills categories={categoryPills} selected={selectedCategory} onSelect={setSelectedCategory} />
+            </div>
+
+            <div className="space-y-3">
+              <h2 className={COMMUNITY_SECTION_TITLE}>Communities</h2>
+              {loading ? (
+                <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
+                  <CardSkeleton count={3} />
+                </div>
+              ) : communities.length === 0 ? (
+                <EmptyState
+                  icon={MessageSquare}
+                  title="No communities yet"
+                  description="Create the first community and bring people together."
+                  action={
+                    <Button asChild className="glow-primary">
+                      <Link href="/communities/new">Create Community</Link>
+                    </Button>
+                  }
+                />
+              ) : (
+                <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
+                  {communities.map((community, index) => (
+                    <CommunityListCard
+                      key={community.id}
+                      community={community}
+                      index={index}
+                      onJoinToggle={handleJoinToggle}
+                      joinPending={joinMutation.isPending || leaveMutation.isPending}
+                    />
                   ))}
-              </div>
-            </motion.div>
-          </aside>
+                </div>
+              )}
+            </div>
 
-          <div className="space-y-4 lg:col-span-3">
+            <div className="space-y-3">
+              <h2 className={COMMUNITY_SECTION_TITLE}>Discussions</h2>
+              <CategoryPills
+                categories={communityPills}
+                selected={selectedCommunity}
+                onSelect={setSelectedCommunity}
+              />
+            </div>
+
             <DiscussionFiltersBar
               sortBy={sortBy}
               onSortChange={setSortBy}
               filters={filters}
               onFiltersChange={setFilters}
+              searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
+              onReset={handleReset}
             />
 
-            {loading && <CardSkeleton count={3} />}
+            {loading && <CardSkeleton count={4} />}
+
             {!loading && filteredDiscussions.length === 0 && (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                className="rounded-2xl border border-dashed border-border/60 bg-secondary/20 p-8 text-center"
-              >
-                <p className="text-sm text-muted-foreground">
-                  No discussions match your filters. Join a community or adjust your search.
-                </p>
-              </motion.div>
-            )}
-            {filteredDiscussions.map((discussion, index) => (
-              <DiscussionCard
-                key={discussion.id}
-                discussion={discussion}
-                index={index}
-                searchQuery={searchQuery}
-                onLike={handleLike}
-                onShare={handleShare}
-                likePending={likeMutation.isPending}
+              <EmptyState
+                icon={MessageSquare}
+                title="No discussions yet"
+                description="Be the first to start a discussion. Join a community to participate."
+                action={
+                  <Button asChild variant="outline">
+                    <Link href="/network?tab=communities">Explore Communities</Link>
+                  </Button>
+                }
               />
-            ))}
-          </div>
-        </div>
+            )}
+
+            {!loading && filteredDiscussions.length > 0 && (
+              <div className="space-y-6">
+                {trendingDiscussions.length > 0 && (
+                  <DiscussionSectionCard title="Trending Discussions" icon={Flame}>
+                    {trendingDiscussions.map((d, i) => (
+                      <DiscussionCard
+                        key={`trending-${d.id}`}
+                        discussion={d}
+                        index={i}
+                        searchQuery={searchQuery}
+                        onLike={handleLike}
+                        onShare={handleShare}
+                        likePending={likeMutation.isPending}
+                      />
+                    ))}
+                  </DiscussionSectionCard>
+                )}
+
+                {recentDiscussions.length > 0 && (
+                  <DiscussionSectionCard title="Recent Discussions" icon={TrendingUp}>
+                    {recentDiscussions.map((d, i) => (
+                      <DiscussionCard
+                        key={`recent-${d.id}`}
+                        discussion={d}
+                        index={i}
+                        searchQuery={searchQuery}
+                        onLike={handleLike}
+                        onShare={handleShare}
+                        likePending={likeMutation.isPending}
+                      />
+                    ))}
+                  </DiscussionSectionCard>
+                )}
+
+                <DiscussionSectionCard title="All Discussions" icon={MessageSquare}>
+                  {filteredDiscussions.map((d, i) => (
+                    <DiscussionCard
+                      key={d.id}
+                      discussion={d}
+                      index={i}
+                      searchQuery={searchQuery}
+                      onLike={handleLike}
+                      onShare={handleShare}
+                      likePending={likeMutation.isPending}
+                    />
+                  ))}
+                </DiscussionSectionCard>
+              </div>
+            )}
+          </>
+        )}
       </div>
     </AppShell>
   )
