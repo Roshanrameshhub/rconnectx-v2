@@ -2,22 +2,16 @@
 
 import { use, useState } from 'react'
 import Link from 'next/link'
-import {
-  ChevronUp,
-  Eye,
-  Flame,
-  MessageCircle,
-  Pin,
-  Plus,
-  Share2,
-  TrendingUp,
-} from 'lucide-react'
+import { ArrowLeft, Flame, Pin, Plus, TrendingUp } from 'lucide-react'
 import { toast } from 'sonner'
 import { AppShell } from '@/components/layout/app-shell'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { CardSkeleton } from '@/components/ui/loading-skeleton'
+import { DiscussionCard, type DiscussionView } from '@/components/community/discussion-card'
+import { DISCUSSION_PANEL_CLASS } from '@/lib/community/discussion-styles'
+import { shareDiscussionLink } from '@/lib/community/share-discussion'
 import { useProtectedRoute } from '@/lib/hooks/use-protected-route'
 import {
   useCommunity,
@@ -28,98 +22,51 @@ import {
   useLikeDiscussion,
   useShareDiscussion,
 } from '@/lib/hooks/api/use-communities'
-import { formatTimeAgo } from '@/lib/utils/format'
 import type { ApiDiscussion } from '@/lib/types/api'
 
-function DiscussionCard({
-  discussion,
-  onLike,
-  onShare,
-}: {
-  discussion: ApiDiscussion
-  onLike: (id: string) => void
-  onShare: (id: string) => void
-}) {
-  return (
-    <Link
-      href={`/communities/discussions/${discussion.id}`}
-      className="glass-card p-4 block hover:border-primary/30 transition-all"
-    >
-      <div className="flex items-center gap-2 mb-1">
-        {discussion.is_pinned && (
-          <span className="px-2 py-0.5 rounded-full bg-primary/20 text-primary text-xs font-medium flex items-center gap-1">
-            <Pin className="w-3 h-3" />
-            Pinned
-          </span>
-        )}
-      </div>
-      <h3 className="font-semibold hover:text-primary transition-colors">{discussion.title}</h3>
-      <p className="text-sm text-muted-foreground mt-1 line-clamp-2">{discussion.content}</p>
-      <p className="text-sm text-muted-foreground mt-2">
-        {discussion.author?.name} · {formatTimeAgo(discussion.created_at)}
-      </p>
-      <div
-        className="flex items-center gap-4 mt-3 text-sm text-muted-foreground"
-        onClick={(e) => e.preventDefault()}
-        onKeyDown={(e) => e.stopPropagation()}
-        role="presentation"
-      >
-        <button
-          type="button"
-          onClick={(e) => {
-            e.preventDefault()
-            onLike(discussion.id)
-          }}
-          className={`flex items-center gap-1 hover:text-primary ${discussion.liked ? 'text-primary' : ''}`}
-        >
-          <ChevronUp className="w-4 h-4" />
-          {discussion.likes_count ?? 0}
-        </button>
-        <span className="flex items-center gap-1">
-          <MessageCircle className="w-4 h-4" />
-          {discussion.comments_count ?? 0}
-        </span>
-        <span className="flex items-center gap-1">
-          <Eye className="w-4 h-4" />
-          {discussion.views_count ?? 0}
-        </span>
-        <button
-          type="button"
-          onClick={(e) => {
-            e.preventDefault()
-            onShare(discussion.id)
-          }}
-          className="flex items-center gap-1 hover:text-primary"
-        >
-          <Share2 className="w-4 h-4" />
-        </button>
-      </div>
-    </Link>
-  )
+function toDiscussionView(d: ApiDiscussion, category: string): DiscussionView {
+  const score = (d.likes_count ?? 0) + (d.comments_count ?? 0) * 2
+  return {
+    ...d,
+    category,
+    hot: score >= 5,
+    solved: d.title?.toLowerCase().includes('[solved]') || d.content?.toLowerCase().includes('solved'),
+  }
 }
 
 function DiscussionSection({
   title,
   icon: Icon,
   items,
+  category,
   onLike,
   onShare,
+  likePending,
 }: {
   title: string
   icon: React.ComponentType<{ className?: string }>
   items: ApiDiscussion[]
+  category: string
   onLike: (id: string) => void
-  onShare: (id: string) => void
+  onShare: (discussion: DiscussionView) => void
+  likePending: boolean
 }) {
   if (items.length === 0) return null
   return (
     <div className="space-y-3">
-      <h3 className="text-sm font-semibold text-muted-foreground flex items-center gap-2">
-        <Icon className="w-4 h-4" />
+      <h3 className="flex items-center gap-2 text-sm font-semibold text-muted-foreground">
+        <Icon className="h-4 w-4" />
         {title}
       </h3>
       {items.map((d) => (
-        <DiscussionCard key={`${title}-${d.id}`} discussion={d} onLike={onLike} onShare={onShare} />
+        <DiscussionCard
+          key={`${title}-${d.id}`}
+          discussion={toDiscussionView(d, category)}
+          variant="compact"
+          onLike={onLike}
+          onShare={onShare}
+          likePending={likePending}
+        />
       ))}
     </div>
   )
@@ -177,19 +124,17 @@ export default function CommunityDetailPage({ params }: { params: Promise<{ id: 
   const handleLike = async (discussionId: string) => {
     try {
       await likeDiscussion.mutateAsync(discussionId)
-      refetchDiscussions()
     } catch {
       toast.error('Could not update like')
     }
   }
 
-  const handleShare = async (discussionId: string) => {
-    const url = `${window.location.origin}/communities/discussions/${discussionId}`
+  const handleShare = async (discussion: DiscussionView) => {
     try {
-      await navigator.clipboard.writeText(url)
-      await shareDiscussion.mutateAsync(discussionId)
-      toast.success('Link copied to clipboard')
-      refetchDiscussions()
+      await shareDiscussionLink(discussion.id, {
+        title: discussion.title,
+        recordShare: () => shareDiscussion.mutateAsync(discussion.id),
+      })
     } catch {
       toast.error('Could not share')
     }
@@ -203,21 +148,34 @@ export default function CommunityDetailPage({ params }: { params: Promise<{ id: 
     )
   }
 
+  const categoryName = community?.name ?? 'Community'
+
   return (
-    <AppShell title={community?.name || 'Community'}>
-      <div className="max-w-3xl mx-auto space-y-6">
+    <AppShell title={community?.name || 'Community'} mainClassName="p-0">
+      <div className="border-b border-border/50 bg-background/80 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-6xl items-center gap-3 px-6 py-4">
+          <Button variant="ghost" size="sm" asChild className="text-muted-foreground hover:text-foreground">
+            <Link href="/community">
+              <ArrowLeft className="mr-2 h-4 w-4" />
+              Back to Community
+            </Link>
+          </Button>
+        </div>
+      </div>
+
+      <div className="mx-auto max-w-6xl space-y-6 p-6">
         {community && (
-          <div className="glass-card p-6">
+          <div className={`${DISCUSSION_PANEL_CLASS} p-6`}>
             <h1 className="text-2xl font-bold text-foreground">{community.name}</h1>
-            <p className="text-muted-foreground mt-2">{community.description}</p>
-            <p className="text-sm text-muted-foreground mt-2">{community.member_count} members</p>
+            <p className="mt-2 text-muted-foreground">{community.description}</p>
+            <p className="mt-2 text-sm text-muted-foreground">{community.member_count} members</p>
 
             {community.tags && community.tags.length > 0 && (
-              <div className="flex flex-wrap gap-2 mt-3">
+              <div className="mt-3 flex flex-wrap gap-2">
                 {community.tags.map((tag) => (
                   <span
                     key={tag}
-                    className="px-3 py-1 rounded-full bg-secondary text-sm text-muted-foreground"
+                    className="rounded-full bg-secondary px-3 py-1 text-sm text-muted-foreground"
                   >
                     #{tag}
                   </span>
@@ -226,7 +184,7 @@ export default function CommunityDetailPage({ params }: { params: Promise<{ id: 
             )}
 
             {community.activity && isMember && (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 pt-4 border-t border-border">
+              <div className="mt-4 grid grid-cols-2 gap-3 border-t border-border pt-4 sm:grid-cols-4">
                 <div className="text-center">
                   <p className="text-lg font-semibold text-foreground">{community.activity.total_discussions}</p>
                   <p className="text-xs text-muted-foreground">Discussions</p>
@@ -246,7 +204,7 @@ export default function CommunityDetailPage({ params }: { params: Promise<{ id: 
               </div>
             )}
 
-            <div className="flex gap-2 mt-4">
+            <div className="mt-4 flex gap-2">
               {!isMember && (
                 <Button size="sm" onClick={handleJoin} disabled={join.isPending} className="glow-primary">
                   Join
@@ -258,14 +216,14 @@ export default function CommunityDetailPage({ params }: { params: Promise<{ id: 
                     Leave
                   </Button>
                   <Button size="sm" variant="outline" onClick={() => setShowForm(!showForm)}>
-                    <Plus className="w-4 h-4 mr-1" /> New discussion
+                    <Plus className="mr-1 h-4 w-4" /> New discussion
                   </Button>
                 </>
               )}
             </div>
 
             {!isMember && (
-              <p className="text-sm text-muted-foreground mt-4 p-3 rounded-lg bg-secondary/50 border border-border/50">
+              <p className="mt-4 rounded-lg border border-border/50 bg-secondary/50 p-3 text-sm text-muted-foreground">
                 Join this community to participate in discussions and access community content.
               </p>
             )}
@@ -273,7 +231,7 @@ export default function CommunityDetailPage({ params }: { params: Promise<{ id: 
         )}
 
         {isMember && showForm && (
-          <form onSubmit={handleDiscussion} className="glass-card p-4 space-y-3">
+          <form onSubmit={handleDiscussion} className={`${DISCUSSION_PANEL_CLASS} space-y-3 p-4`}>
             <Input placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} required />
             <Textarea placeholder="Content" value={content} onChange={(e) => setContent(e.target.value)} required />
             <Button type="submit" className="glow-primary" disabled={createDiscussion.isPending}>
@@ -288,27 +246,40 @@ export default function CommunityDetailPage({ params }: { params: Promise<{ id: 
               title="Pinned"
               icon={Pin}
               items={discussionData.pinned}
+              category={categoryName}
               onLike={handleLike}
               onShare={handleShare}
+              likePending={likeDiscussion.isPending}
             />
             <DiscussionSection
               title="Trending"
               icon={Flame}
               items={discussionData.trending.filter((d) => !d.is_pinned)}
+              category={categoryName}
               onLike={handleLike}
               onShare={handleShare}
+              likePending={likeDiscussion.isPending}
             />
             <DiscussionSection
               title="Recent"
               icon={TrendingUp}
               items={discussionData.recent.filter((d) => !d.is_pinned)}
+              category={categoryName}
               onLike={handleLike}
               onShare={handleShare}
+              likePending={likeDiscussion.isPending}
             />
             <div className="space-y-3">
-              <h2 className="text-lg font-semibold">All Discussions</h2>
+              <h2 className="text-lg font-semibold text-foreground">All Discussions</h2>
               {discussionData.discussions.map((d) => (
-                <DiscussionCard key={d.id} discussion={d} onLike={handleLike} onShare={handleShare} />
+                <DiscussionCard
+                  key={d.id}
+                  discussion={toDiscussionView(d, categoryName)}
+                  variant="compact"
+                  onLike={handleLike}
+                  onShare={handleShare}
+                  likePending={likeDiscussion.isPending}
+                />
               ))}
               {discussionData.discussions.length === 0 && (
                 <p className="text-sm text-muted-foreground">No discussions yet.</p>
@@ -316,10 +287,6 @@ export default function CommunityDetailPage({ params }: { params: Promise<{ id: 
             </div>
           </div>
         )}
-
-        <Link href="/community" className="text-sm text-primary">
-          ← All communities
-        </Link>
       </div>
     </AppShell>
   )

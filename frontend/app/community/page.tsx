@@ -6,12 +6,17 @@ import Link from 'next/link'
 import { motion } from 'framer-motion'
 import { Hash, Plus, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { AppShell } from '@/components/layout/app-shell'
+import { CardSkeleton } from '@/components/ui/loading-skeleton'
 import { CommunityHero } from '@/components/community/community-hero'
 import { CommunitySearch, matchesSearch } from '@/components/community/community-search'
-import { DiscussionCard, type DiscussionView } from '@/components/community/discussion-card'
+import {
+  CommunityCategoryButton,
+  DiscussionCard,
+  type DiscussionView,
+} from '@/components/community/discussion-card'
 import {
   DiscussionFiltersBar,
   applyDiscussionFilters,
@@ -19,9 +24,10 @@ import {
   type DiscussionFilters,
   type DiscussionSort,
 } from '@/components/community/discussion-filters'
+import { shareDiscussionLink } from '@/lib/community/share-discussion'
 import { communitiesAPI } from '@/services/api'
 import { useProtectedRoute } from '@/lib/hooks/use-protected-route'
-import { useLikeDiscussion } from '@/lib/hooks/api/use-communities'
+import { useLikeDiscussion, useShareDiscussion } from '@/lib/hooks/api/use-communities'
 import type { ApiCommunity, ApiDiscussion } from '@/lib/types/api'
 
 export default function CommunityPage() {
@@ -41,8 +47,8 @@ export default function CommunityPage() {
 function CommunityPageContent() {
   useProtectedRoute()
   const searchParams = useSearchParams()
-  const queryClient = useQueryClient()
   const likeMutation = useLikeDiscussion()
+  const shareMutation = useShareDiscussion()
 
   const [selectedCategory, setSelectedCategory] = useState('All Topics')
   const [sortBy, setSortBy] = useState<DiscussionSort>('hot')
@@ -97,15 +103,15 @@ function CommunityPageContent() {
 
   const categories = useMemo(
     () => [
-      { name: 'All Topics', count: communities.reduce((a, c) => a + c.member_count, 0), icon: Hash },
+      { name: 'All Topics', count: discussions.length, icon: Hash },
       ...communities.slice(0, 5).map((c) => ({
         name: c.name,
         count: c.member_count,
         icon: Sparkles,
-        href: `/communities/${c.id}`,
+        communityId: c.id,
       })),
     ],
-    [communities]
+    [communities, discussions.length]
   )
 
   const trendingTags = useMemo(() => {
@@ -129,25 +135,26 @@ function CommunityPageContent() {
     async (discussionId: string) => {
       try {
         await likeMutation.mutateAsync(discussionId)
-        await queryClient.invalidateQueries({ queryKey: ['community-feed'] })
       } catch {
         toast.error('Could not update like')
       }
     },
-    [likeMutation, queryClient]
+    [likeMutation]
   )
 
-  const handleShare = useCallback(async (discussion: DiscussionView) => {
-    const url = `${window.location.origin}/communities/discussions/${discussion.id}`
-    try {
-      await navigator.clipboard.writeText(url)
-      await communitiesAPI.shareDiscussion(discussion.id)
-      toast.success('Link copied to clipboard')
-      await queryClient.invalidateQueries({ queryKey: ['community-feed'] })
-    } catch {
-      toast.error('Could not share')
-    }
-  }, [queryClient])
+  const handleShare = useCallback(
+    async (discussion: DiscussionView) => {
+      try {
+        await shareDiscussionLink(discussion.id, {
+          title: discussion.title,
+          recordShare: () => shareMutation.mutateAsync(discussion.id),
+        })
+      } catch {
+        toast.error('Could not share')
+      }
+    },
+    [shareMutation]
+  )
 
   const loading = communitiesQuery.isLoading || discussionsQuery.isLoading
 
@@ -184,39 +191,17 @@ function CommunityPageContent() {
             >
               <h3 className="mb-3 font-semibold text-foreground">Categories</h3>
               <div className="space-y-1">
-                {categories.map((cat) =>
-                  'href' in cat && cat.href ? (
-                    <Link
-                      key={cat.name}
-                      href={cat.href}
-                      onClick={() => setSelectedCategory(cat.name)}
-                      className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm transition-all ${
-                        selectedCategory === cat.name
-                          ? 'bg-primary/10 text-primary'
-                          : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
-                      }`}
-                    >
-                      <cat.icon className="h-4 w-4" />
-                      <span className="flex-1">{cat.name}</span>
-                      <span className="text-xs">{cat.count}</span>
-                    </Link>
-                  ) : (
-                    <button
-                      key={cat.name}
-                      type="button"
-                      onClick={() => setSelectedCategory(cat.name)}
-                      className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm transition-all ${
-                        selectedCategory === cat.name
-                          ? 'bg-primary/10 text-primary'
-                          : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
-                      }`}
-                    >
-                      <cat.icon className="h-4 w-4" />
-                      <span className="flex-1 text-left">{cat.name}</span>
-                      <span className="text-xs">{cat.count}</span>
-                    </button>
-                  )
-                )}
+                {categories.map((cat) => (
+                  <CommunityCategoryButton
+                    key={cat.name}
+                    name={cat.name}
+                    count={cat.count}
+                    icon={cat.icon}
+                    selected={selectedCategory === cat.name}
+                    communityId={'communityId' in cat ? cat.communityId : undefined}
+                    onSelect={() => setSelectedCategory(cat.name)}
+                  />
+                ))}
               </div>
             </motion.div>
 
@@ -255,9 +240,7 @@ function CommunityPageContent() {
               onFiltersChange={setFilters}
             />
 
-            {loading && filteredDiscussions.length === 0 && (
-              <p className="text-sm text-muted-foreground">Loading discussions...</p>
-            )}
+            {loading && <CardSkeleton count={3} />}
             {!loading && filteredDiscussions.length === 0 && (
               <motion.div
                 initial={{ opacity: 0 }}
@@ -277,6 +260,7 @@ function CommunityPageContent() {
                 searchQuery={searchQuery}
                 onLike={handleLike}
                 onShare={handleShare}
+                likePending={likeMutation.isPending}
               />
             ))}
           </div>
