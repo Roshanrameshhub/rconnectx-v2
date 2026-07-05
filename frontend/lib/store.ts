@@ -37,7 +37,9 @@ export const useAuthStore = create<AuthState>()(
       setTokens: (token, refreshToken) => set({ token, refreshToken }),
       setUser: (partial) =>
         set((state) => ({
-          user: state.user ? { ...state.user, ...partial } : null,
+          user: state.user
+            ? { ...state.user, ...partial }
+            : ({ ...partial } as AuthUser),
         })),
       logout: () => set({ user: null, token: null, refreshToken: null }),
     }),

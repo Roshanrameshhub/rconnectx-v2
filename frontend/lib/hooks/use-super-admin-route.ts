@@ -7,11 +7,11 @@ import { useAuth } from '@/lib/providers/auth-provider'
 
 export function useSuperAdminRoute(): { isReady: boolean } {
   const router = useRouter()
-  const { isReady, isAuthenticated } = useAuth()
+  const { isReady, authLoading, isAuthenticated } = useAuth()
   const platformRole = useAuthStore((s) => s.user?.platform_role)
 
   useEffect(() => {
-    if (!isReady) return
+    if (authLoading || !isReady) return
     if (!isAuthenticated) {
       router.replace('/login')
       return
@@ -19,7 +19,7 @@ export function useSuperAdminRoute(): { isReady: boolean } {
     if (platformRole !== 'SUPER_ADMIN') {
       router.replace('/dashboard')
     }
-  }, [isReady, isAuthenticated, platformRole, router])
+  }, [authLoading, isReady, isAuthenticated, platformRole, router])
 
   return { isReady }
 }

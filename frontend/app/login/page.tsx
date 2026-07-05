@@ -11,7 +11,6 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { toast } from 'sonner'
 import { authAPI, getErrorMessage } from '@/services/api'
-import { useAuthStore } from '@/lib/store'
 import { getPostLoginPath } from '@/lib/auth-utils'
 import { persistStreakEvent } from '@/lib/streak'
 import { consumeSessionExpiredFlag } from '@/lib/auth/session'
@@ -19,8 +18,7 @@ import { useAuth } from '@/lib/providers/auth-provider'
 
 export default function LoginPage() {
   const router = useRouter()
-  const setAuth = useAuthStore((s) => s.setAuth)
-  const { isReady, isAuthenticated } = useAuth()
+  const { isReady, isAuthenticated, login, user } = useAuth()
   const [showPassword, setShowPassword] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState('')
@@ -35,9 +33,8 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (!isReady || !isAuthenticated) return
-    const user = useAuthStore.getState().user
     router.replace(user?.platform_role === 'SUPER_ADMIN' ? '/admin' : '/dashboard')
-  }, [isReady, isAuthenticated, router])
+  }, [isReady, isAuthenticated, user?.platform_role, router])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -47,7 +44,7 @@ export default function LoginPage() {
     try {
       const { data } = await authAPI.login(formData)
       const u = data.user
-      setAuth(
+      login(
         {
           id: String(u.id),
           name: u.name,
@@ -66,7 +63,7 @@ export default function LoginPage() {
         data.refresh_token
       )
       persistStreakEvent(data.streak_event)
-      router.push(getPostLoginPath({ platform_role: u.platform_role, country: u.country }))
+      router.replace(getPostLoginPath({ platform_role: u.platform_role, country: u.country }))
     } catch (err) {
       const errorMessage = getErrorMessage(err)
       setError(errorMessage)

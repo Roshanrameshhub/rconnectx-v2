@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import axios from 'axios'
 import { authAPI } from '@/services/api'
-import { useAuthStore } from '@/lib/store'
+import { useAuth } from '@/lib/providers/auth-provider'
 import { getGooglePostLoginPath } from '@/lib/auth-utils'
 import { persistStreakEvent } from '@/lib/streak'
 
@@ -30,7 +30,7 @@ interface GoogleSignInButtonProps {
 
 export function GoogleSignInButton({ label = 'Continue with Google' }: GoogleSignInButtonProps) {
   const router = useRouter()
-  const setAuth = useAuthStore((s) => s.setAuth)
+  const { login } = useAuth()
   const buttonRef = useRef<HTMLDivElement>(null)
   const [error, setError] = useState('')
   const [ready, setReady] = useState(false)
@@ -43,7 +43,7 @@ export function GoogleSignInButton({ label = 'Continue with Google' }: GoogleSig
       try {
         const { data } = await authAPI.google(response.credential)
         const u = data.user
-        setAuth(
+        login(
           {
             id: String(u.id),
             name: u.name,
@@ -62,7 +62,7 @@ export function GoogleSignInButton({ label = 'Continue with Google' }: GoogleSig
           data.refresh_token
         )
         persistStreakEvent(data.streak_event)
-        router.push(getGooglePostLoginPath({
+        router.replace(getGooglePostLoginPath({
           platform_role: u.platform_role,
           city: u.city,
           state: u.state,
@@ -81,7 +81,7 @@ export function GoogleSignInButton({ label = 'Continue with Google' }: GoogleSig
         }
       }
     },
-    [router, setAuth]
+    [router, login]
   )
 
   const mountButton = useCallback(() => {

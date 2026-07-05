@@ -3,22 +3,17 @@
 import { useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { authAPI } from '@/services/api'
-import { useAuthStore } from '@/lib/store'
+import { useAuth } from '@/lib/providers/auth-provider'
 
-export function useLogout(): () => Promise<void> {
+export function useLogout(): () => void {
   const router = useRouter()
-  const logout = useAuthStore((s) => s.logout)
+  const { logout } = useAuth()
 
-  return useCallback(async () => {
-    try {
-      await authAPI.logout()
-    } catch {
-      // Best-effort server logout
-    }
+  return useCallback(() => {
     logout()
-    if (typeof window !== 'undefined') {
-      localStorage.removeItem('auth-storage')
-    }
-    router.push('/login')
+    router.replace('/login')
+    void authAPI.logout().catch(() => {
+      // Best-effort server logout
+    })
   }, [logout, router])
 }

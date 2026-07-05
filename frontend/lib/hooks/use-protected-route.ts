@@ -13,10 +13,10 @@ export function useProtectedRoute(): {
 } {
   const router = useRouter()
   const pathname = usePathname()
-  const { isReady, isAuthenticated } = useAuth()
+  const { isReady, authLoading, isAuthenticated } = useAuth()
 
   useEffect(() => {
-    if (!isReady) return
+    if (authLoading || !isReady) return
     if (isAuthenticated) return
     if (isPublicPath(pathname)) return
 
@@ -24,11 +24,11 @@ export function useProtectedRoute(): {
     const fullPath = search ? `${pathname}${search}` : pathname
     saveLastRoute(fullPath)
     router.replace('/login')
-  }, [isReady, isAuthenticated, pathname, router])
+  }, [authLoading, isReady, isAuthenticated, pathname, router])
 
   return {
     isReady,
     isAuthenticated: isAuthenticated && isReady,
-    isLoading: !isReady,
+    isLoading: authLoading || !isReady,
   }
 }

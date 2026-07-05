@@ -3,6 +3,7 @@ import { getApiBaseUrl } from '@/lib/config/api'
 import { useAuthStore } from '@/lib/store'
 import { markSessionExpired } from '@/lib/auth/session'
 import { isAuthBootstrapping } from '@/lib/auth/bootstrap'
+import { notifySessionCleared } from '@/lib/auth/session-events'
 
 export const API_BASE_URL = getApiBaseUrl()
 
@@ -105,6 +106,7 @@ api.interceptors.response.use(
       if (typeof window !== 'undefined' && !isAuthBootstrapping()) {
         useAuthStore.getState().logout()
         localStorage.removeItem('auth-storage')
+        notifySessionCleared()
         markSessionExpired()
         window.location.href = '/login'
       }
