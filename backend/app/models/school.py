@@ -34,6 +34,18 @@ class Classroom(Base):
     school = relationship("School", back_populates="classrooms")
     teacher = relationship("User", foreign_keys=[teacher_id])
     homework = relationship("Homework", back_populates="classroom")
+    members = relationship("ClassroomMember", back_populates="classroom", cascade="all, delete-orphan")
+
+class ClassroomMember(Base):
+    __tablename__ = "classroom_members"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    classroom_id = Column(UUID(as_uuid=True), ForeignKey("classrooms.id"), nullable=False)
+    student_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    joined_at = Column(DateTime, default=datetime.utcnow)
+
+    classroom = relationship("Classroom", back_populates="members")
+    student = relationship("User", foreign_keys=[student_id])
 
 class Homework(Base):
     __tablename__ = "homework"

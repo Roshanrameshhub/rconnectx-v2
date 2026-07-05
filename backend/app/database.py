@@ -595,6 +595,23 @@ async def _apply_schema_patches(conn) -> None:
             "END $$;"
         )
     )
+    await conn.execute(
+        text(
+            "CREATE TABLE IF NOT EXISTS classroom_members ("
+            "id UUID PRIMARY KEY, "
+            "classroom_id UUID NOT NULL REFERENCES classrooms(id) ON DELETE CASCADE, "
+            "student_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE, "
+            "joined_at TIMESTAMPTZ NOT NULL DEFAULT now(), "
+            "CONSTRAINT uq_classroom_member UNIQUE (classroom_id, student_id)"
+            ")"
+        )
+    )
+    await conn.execute(
+        text("CREATE INDEX IF NOT EXISTS ix_classroom_members_classroom_id ON classroom_members (classroom_id)")
+    )
+    await conn.execute(
+        text("CREATE INDEX IF NOT EXISTS ix_classroom_members_student_id ON classroom_members (student_id)")
+    )
 
 
 async def init_db() -> None:

@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select, func
 from typing import List, Optional
 import secrets
 import string
@@ -8,11 +8,36 @@ import uuid
 from datetime import datetime
 
 from app.database import get_db
-from app.models.school import School, Classroom, Homework, HomeworkView
+from app.models.school import School, Classroom, Homework, HomeworkView, ClassroomMember
 from app.models.user import User
 from app.dependencies.auth import get_current_user
 
 router = APIRouter(prefix="/schools", tags=["schools"])
+
+
+def _serialize_classroom(classroom: Classroom, *, student_count: int | None = None) -> dict:
+    payload = {
+        "id": str(classroom.id),
+        "name": classroom.name,
+        "grade": classroom.grade,
+        "section": classroom.section,
+        "join_code": classroom.join_code,
+        "teacher_id": str(classroom.teacher_id),
+        "school_id": str(classroom.school_id),
+        "created_at": classroom.created_at.isoformat() if classroom.created_at else None,
+    }
+    if student_count is not None:
+        payload["student_count"] = student_count
+    return payload
+
+
+async def _classroom_student_count(db: AsyncSession, classroom_id) -> int:
+    result = await db.execute(
+        select(func.count())
+        .select_from(ClassroomMember)
+        .where(ClassroomMember.classroom_id == classroom_id)
+    )
+    return result.scalar() or 0
 
 
 # ─── SCHOOL ENDPOINTS ────────────────────────────────────────────────
@@ -81,6 +106,80 @@ async def create_school(
     }
 
 
+@router.post("/classroom/join")
+async def join_classroom(
+    data: dict,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Join a classroom using its join code."""
+    join_code = (data.get("join_code") or "").strip().upper()
+    if not join_code:
+        raise HTTPException(status_code=400, detail="Join code is required")
+
+    result = await db.execute(select(Classroom).where(Classroom.join_code == join_code))
+    classroom = result.scalar_one_or_none()
+    if not classroom:
+        raise HTTPException(status_code=404, detail="Invalid join code")
+
+    existing = await db.execute(
+        select(ClassroomMember).where(
+            ClassroomMember.classroom_id == classroom.id,
+            ClassroomMember.student_id == current_user.id,
+        )
+    )
+    if existing.scalar_one_or_none():
+        return {
+            "message": "Already joined this classroom",
+            "classroom": {
+                **_serialize_classroom(classroom),
+                "student_count": await _classroom_student_count(db, classroom.id),
+            },
+        }
+
+    member = ClassroomMember(
+        id=uuid.uuid4(),
+        classroom_id=classroom.id,
+        student_id=current_user.id,
+        joined_at=datetime.utcnow(),
+    )
+    db.add(member)
+    await db.commit()
+
+    return {
+        "message": "Joined classroom successfully",
+        "classroom": {
+            **_serialize_classroom(classroom),
+            "student_count": await _classroom_student_count(db, classroom.id),
+        },
+    }
+
+
+@router.get("/my-classrooms")
+async def get_my_classrooms(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Get classrooms the current user has joined as a student."""
+    result = await db.execute(
+        select(Classroom, ClassroomMember.joined_at)
+        .join(ClassroomMember, ClassroomMember.classroom_id == Classroom.id)
+        .where(ClassroomMember.student_id == current_user.id)
+        .order_by(ClassroomMember.joined_at.desc())
+    )
+    rows = result.all()
+    classrooms = []
+    for classroom, joined_at in rows:
+        classrooms.append(
+            {
+                **_serialize_classroom(classroom),
+                "student_count": await _classroom_student_count(db, classroom.id),
+                "joined_at": joined_at.isoformat() if joined_at else None,
+            }
+        )
+    return {"classrooms": classrooms}
+
+
 @router.get("/{school_id}")
 async def get_school(
     school_id: str,
@@ -122,13 +221,8 @@ async def get_classrooms(
     return {
         "classrooms": [
             {
-                "id": str(c.id),
-                "name": c.name,
-                "grade": c.grade,
-                "section": c.section,
-                "join_code": c.join_code,
-                "teacher_id": str(c.teacher_id),
-                "created_at": c.created_at.isoformat() if c.created_at else None
+                **_serialize_classroom(c),
+                "student_count": await _classroom_student_count(db, c.id),
             }
             for c in classrooms
         ]
@@ -176,14 +270,7 @@ async def create_classroom(
     
     return {
         "message": "Classroom created successfully",
-        "classroom": {
-            "id": str(classroom.id),
-            "name": classroom.name,
-            "grade": classroom.grade,
-            "section": classroom.section,
-            "join_code": classroom.join_code,
-            "teacher_id": str(classroom.teacher_id)
-        }
+        "classroom": _serialize_classroom(classroom, student_count=0),
     }
 
 

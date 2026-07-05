@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { toast } from 'sonner'
 import { useAuthStore } from '@/lib/store'
 import { getApiBaseUrl } from '@/lib/config/api'
 import { ToolPageShell } from '@/components/layout/tool-page-shell'
@@ -20,6 +21,8 @@ interface Classroom {
   join_code: string
   teacher_id: string
   student_count: number
+  school_id?: string
+  joined_at?: string
 }
 
 interface HomeworkItem {
@@ -59,6 +62,9 @@ export default function SchoolPage() {
   const [selectedClassroomId, setSelectedClassroomId] = useState('')
   const [creatingClassroom, setCreatingClassroom] = useState(false)
   const [creatingHomework, setCreatingHomework] = useState(false)
+  const [joinCode, setJoinCode] = useState('')
+  const [joining, setJoining] = useState(false)
+  const [joinedClassrooms, setJoinedClassrooms] = useState<Classroom[]>([])
 
   // AI Question Generator States
   const [aiContent, setAiContent] = useState('')
@@ -139,9 +145,71 @@ export default function SchoolPage() {
     }
   }
 
+  // ─── Fetch Joined Classrooms ───────────────────────────
+  const fetchJoinedClassrooms = async () => {
+    if (!token) return
+    try {
+      const res = await fetch(`${baseUrl}/schools/my-classrooms`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      if (res.ok) {
+        const data = await res.json()
+        setJoinedClassrooms(data.classrooms || [])
+      }
+    } catch (error) {
+      console.error('Error fetching joined classrooms:', error)
+    }
+  }
+
+  // ─── Join Classroom ────────────────────────────────────
+  const joinClassroom = async () => {
+    const code = joinCode.trim().toUpperCase()
+    if (!code) {
+      toast.error('Please enter a join code')
+      return
+    }
+    setJoining(true)
+    try {
+      const res = await fetch(`${baseUrl}/schools/classroom/join`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ join_code: code }),
+      })
+      const data = await res.json().catch(() => ({} as { message?: string; detail?: string }))
+      if (res.ok) {
+        const message = data.message || 'Joined classroom successfully'
+        if (message.toLowerCase().includes('already joined')) {
+          toast.info(message)
+        } else {
+          toast.success(message)
+        }
+        setJoinCode('')
+        await fetchJoinedClassrooms()
+        if (selectedSchool) {
+          await fetchClassrooms(selectedSchool.id)
+        }
+      } else {
+        toast.error(
+          typeof data.detail === 'string'
+            ? data.detail
+            : data.message || 'Invalid join code'
+        )
+      }
+    } catch (error) {
+      console.error('Error joining classroom:', error)
+      toast.error('Could not join classroom')
+    } finally {
+      setJoining(false)
+    }
+  }
+
   useEffect(() => {
     if (token) {
       fetchSchools()
+      fetchJoinedClassrooms()
     }
   }, [token])
 
@@ -371,23 +439,113 @@ export default function SchoolPage() {
       </div>
 
       {/* Dashboard Tab */}
-      {activeTab === 'dashboard' && selectedSchool && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="bg-white dark:bg-gray-800 p-6 rounded-xl shadow border border-gray-200 dark:border-gray-700">
-            <h3 className="font-semibold text-gray-900 dark:text-white">Classrooms</h3>
-            <p className="text-2xl font-bold text-blue-600">{classrooms.length}</p>
-            <p className="text-sm text-gray-500 dark:text-gray-400">Total classrooms</p>
+      {activeTab === 'dashboard' && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="bg-white dark:bg-gray-800 p-6 rounded-xl shadow border border-gray-200 dark:border-gray-700">
+              <h3 className="font-semibold text-gray-900 dark:text-white mb-2">Create School</h3>
+              <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">
+                Register your institution and manage classrooms.
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowCreateSchool(true)}
+                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition text-sm"
+              >
+                Create School
+              </button>
+            </div>
+
+            <div className="bg-white dark:bg-gray-800 p-6 rounded-xl shadow border border-gray-200 dark:border-gray-700">
+              <h3 className="font-semibold text-gray-900 dark:text-white mb-2">My Schools</h3>
+              <p className="text-2xl font-bold text-blue-600">{schools.length}</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400 mb-3">Schools you manage</p>
+              {schools.length > 0 ? (
+                <ul className="space-y-1 text-sm text-gray-700 dark:text-gray-300">
+                  {schools.slice(0, 3).map((s) => (
+                    <li key={s.id} className="truncate">{s.name}</li>
+                  ))}
+                  {schools.length > 3 && (
+                    <li className="text-xs text-gray-500">+{schools.length - 3} more</li>
+                  )}
+                </ul>
+              ) : (
+                <p className="text-sm text-gray-500 dark:text-gray-400">No schools yet</p>
+              )}
+            </div>
+
+            <div className="bg-white dark:bg-gray-800 p-6 rounded-xl shadow border border-gray-200 dark:border-gray-700">
+              <h3 className="font-semibold text-gray-900 dark:text-white mb-2">Join Classroom</h3>
+              <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">
+                Enter the code provided by your teacher.
+              </p>
+              <input
+                type="text"
+                placeholder="Join code"
+                value={joinCode}
+                onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    void joinClassroom()
+                  }
+                }}
+                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 dark:text-white mb-3 font-mono uppercase"
+              />
+              <button
+                type="button"
+                onClick={() => void joinClassroom()}
+                disabled={joining}
+                className="w-full px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition text-sm disabled:opacity-50"
+              >
+                {joining ? 'Joining...' : 'Join'}
+              </button>
+            </div>
           </div>
-          <div className="bg-white dark:bg-gray-800 p-6 rounded-xl shadow border border-gray-200 dark:border-gray-700">
-            <h3 className="font-semibold text-gray-900 dark:text-white">Homework</h3>
-            <p className="text-2xl font-bold text-purple-600">{homework.length}</p>
-            <p className="text-sm text-gray-500 dark:text-gray-400">Total assignments</p>
-          </div>
-          <div className="bg-white dark:bg-gray-800 p-6 rounded-xl shadow border border-gray-200 dark:border-gray-700">
-            <h3 className="font-semibold text-gray-900 dark:text-white">Students</h3>
-            <p className="text-2xl font-bold text-green-600">{students.length}</p>
-            <p className="text-sm text-gray-500 dark:text-gray-400">Active students</p>
-          </div>
+
+          {joinedClassrooms.length > 0 && (
+            <div className="bg-white dark:bg-gray-800 p-6 rounded-xl shadow border border-gray-200 dark:border-gray-700">
+              <h3 className="font-semibold text-lg mb-4 text-gray-900 dark:text-white">Joined Classrooms</h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {joinedClassrooms.map((c) => (
+                  <div
+                    key={c.id}
+                    className="p-4 rounded-lg border border-gray-200 dark:border-gray-700"
+                  >
+                    <h4 className="font-semibold text-gray-900 dark:text-white">{c.name}</h4>
+                    <p className="text-sm text-gray-500 dark:text-gray-400">
+                      Grade: {c.grade || 'N/A'} | Section: {c.section || 'N/A'}
+                    </p>
+                    {c.joined_at && (
+                      <p className="text-xs text-gray-400 mt-1">
+                        Joined {new Date(c.joined_at).toLocaleDateString()}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {selectedSchool && (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="bg-white dark:bg-gray-800 p-6 rounded-xl shadow border border-gray-200 dark:border-gray-700">
+                <h3 className="font-semibold text-gray-900 dark:text-white">Classrooms</h3>
+                <p className="text-2xl font-bold text-blue-600">{classrooms.length}</p>
+                <p className="text-sm text-gray-500 dark:text-gray-400">Total classrooms</p>
+              </div>
+              <div className="bg-white dark:bg-gray-800 p-6 rounded-xl shadow border border-gray-200 dark:border-gray-700">
+                <h3 className="font-semibold text-gray-900 dark:text-white">Homework</h3>
+                <p className="text-2xl font-bold text-purple-600">{homework.length}</p>
+                <p className="text-sm text-gray-500 dark:text-gray-400">Total assignments</p>
+              </div>
+              <div className="bg-white dark:bg-gray-800 p-6 rounded-xl shadow border border-gray-200 dark:border-gray-700">
+                <h3 className="font-semibold text-gray-900 dark:text-white">Students</h3>
+                <p className="text-2xl font-bold text-green-600">{students.length}</p>
+                <p className="text-sm text-gray-500 dark:text-gray-400">Active students</p>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
