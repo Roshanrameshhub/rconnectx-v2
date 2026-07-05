@@ -597,6 +597,61 @@ async def _apply_schema_patches(conn) -> None:
     )
     await conn.execute(
         text(
+            "CREATE TABLE IF NOT EXISTS schools ("
+            "id UUID PRIMARY KEY, "
+            "name VARCHAR NOT NULL, "
+            "description TEXT, "
+            "address VARCHAR, "
+            "admin_id UUID REFERENCES users(id), "
+            "verification_status VARCHAR DEFAULT 'pending', "
+            "created_at TIMESTAMPTZ DEFAULT now()"
+            ")"
+        )
+    )
+    await conn.execute(
+        text(
+            "CREATE TABLE IF NOT EXISTS classrooms ("
+            "id UUID PRIMARY KEY, "
+            "name VARCHAR NOT NULL, "
+            "school_id UUID REFERENCES schools(id), "
+            "teacher_id UUID REFERENCES users(id), "
+            "grade VARCHAR, "
+            "section VARCHAR, "
+            "join_code VARCHAR UNIQUE, "
+            "created_at TIMESTAMPTZ DEFAULT now()"
+            ")"
+        )
+    )
+    await conn.execute(
+        text(
+            "CREATE TABLE IF NOT EXISTS homework ("
+            "id UUID PRIMARY KEY, "
+            "title VARCHAR NOT NULL, "
+            "description TEXT, "
+            "classroom_id UUID REFERENCES classrooms(id), "
+            "teacher_id UUID REFERENCES users(id), "
+            "due_date TIMESTAMPTZ, "
+            "attachments JSONB, "
+            "created_at TIMESTAMPTZ DEFAULT now(), "
+            "updated_at TIMESTAMPTZ DEFAULT now()"
+            ")"
+        )
+    )
+    await conn.execute(
+        text(
+            "CREATE TABLE IF NOT EXISTS homework_views ("
+            "id UUID PRIMARY KEY, "
+            "homework_id UUID REFERENCES homework(id), "
+            "student_id UUID REFERENCES users(id), "
+            "viewed_at TIMESTAMPTZ DEFAULT now(), "
+            "time_spent INTEGER DEFAULT 0, "
+            "last_viewed TIMESTAMPTZ DEFAULT now(), "
+            "view_count INTEGER DEFAULT 1"
+            ")"
+        )
+    )
+    await conn.execute(
+        text(
             "CREATE TABLE IF NOT EXISTS classroom_members ("
             "id UUID PRIMARY KEY, "
             "classroom_id UUID NOT NULL REFERENCES classrooms(id) ON DELETE CASCADE, "

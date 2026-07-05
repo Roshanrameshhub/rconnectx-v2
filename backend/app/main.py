@@ -85,7 +85,7 @@ async def database_exception_handler(_: Request, exc: SQLAlchemyError):
     detail = "Database error"
     if settings.DEBUG:
         detail = f"{exc.__class__.__name__}: {str(exc)}"
-    return JSONResponse(status_code=503, content={"detail": detail, "error_type": "database_error"})
+    return JSONResponse(status_code=500, content={"detail": detail, "error_type": "database_error"})
 
 
 @app.exception_handler(Exception)

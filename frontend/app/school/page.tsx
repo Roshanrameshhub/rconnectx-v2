@@ -316,17 +316,21 @@ export default function SchoolPage() {
         })
       })
       if (res.ok) {
-        alert('Homework posted!')
+        toast.success('Homework posted!')
         setHomeworkTitle('')
         setHomeworkDesc('')
         setHomeworkDueDate('')
+        setSelectedClassroomId('')
         await fetchHomework(selectedSchool!.id)
       } else {
-        alert('Error creating homework')
+        const data = await res.json().catch(() => ({} as { detail?: string }))
+        toast.error(
+          typeof data.detail === 'string' ? data.detail : 'Error creating homework'
+        )
       }
     } catch (error) {
       console.error('Error:', error)
-      alert('Error creating homework')
+      toast.error('Could not create homework')
     } finally {
       setCreatingHomework(false)
     }

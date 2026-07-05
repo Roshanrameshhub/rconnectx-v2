@@ -1,11 +1,14 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from typing import List, Optional
+import logging
 import secrets
 import string
 import uuid
-from datetime import datetime
+from datetime import date, datetime
+from uuid import UUID
 
 from app.database import get_db
 from app.models.school import School, Classroom, Homework, HomeworkView, ClassroomMember
@@ -13,6 +16,39 @@ from app.models.user import User
 from app.dependencies.auth import get_current_user
 
 router = APIRouter(prefix="/schools", tags=["schools"])
+logger = logging.getLogger(__name__)
+
+
+def _parse_uuid(value: object, field_name: str) -> UUID:
+    if value is None or value == "":
+        raise HTTPException(status_code=400, detail=f"{field_name} is required")
+    try:
+        return UUID(str(value))
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=400, detail=f"Invalid {field_name}")
+
+
+def _parse_due_date(value: object) -> datetime | None:
+    if value is None or value == "":
+        return None
+    if isinstance(value, datetime):
+        return value
+    if isinstance(value, date):
+        return datetime.combine(value, datetime.min.time())
+    if isinstance(value, str):
+        raw = value.strip()
+        if not raw:
+            return None
+        try:
+            if "T" in raw:
+                return datetime.fromisoformat(raw.replace("Z", "+00:00"))
+            return datetime.strptime(raw, "%Y-%m-%d")
+        except ValueError:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid due_date format. Use YYYY-MM-DD.",
+            )
+    raise HTTPException(status_code=400, detail="Invalid due_date")
 
 
 def _serialize_classroom(classroom: Classroom, *, student_count: int | None = None) -> dict:
@@ -315,7 +351,7 @@ async def get_homework(
     classrooms_result = await db.execute(
         select(Classroom.id).where(Classroom.school_id == school_id)
     )
-    classroom_ids = [str(row[0]) for row in classrooms_result.all()]
+    classroom_ids = [row[0] for row in classrooms_result.all()]
     
     if not classroom_ids:
         return {"homework": []}
@@ -349,41 +385,63 @@ async def create_homework(
     current_user: User = Depends(get_current_user)
 ):
     """Create homework for a classroom"""
-    
-    # Verify classroom exists and user is teacher/admin
+    title = (data.get("title") or "").strip()
+    if not title:
+        raise HTTPException(status_code=400, detail="Title is required")
+
+    classroom_uuid = _parse_uuid(data.get("classroom_id"), "classroom_id")
+    due_date = _parse_due_date(data.get("due_date"))
+
     classroom_result = await db.execute(
-        select(Classroom).where(Classroom.id == data.get("classroom_id"))
+        select(Classroom).where(Classroom.id == classroom_uuid)
     )
     classroom = classroom_result.scalar_one_or_none()
-    
+
     if not classroom:
         raise HTTPException(status_code=404, detail="Classroom not found")
-    
+
     if classroom.teacher_id != current_user.id:
-        # Check if user is school admin
         school_result = await db.execute(
             select(School).where(School.id == classroom.school_id)
         )
         school = school_result.scalar_one_or_none()
         if not school or school.admin_id != current_user.id:
-            raise HTTPException(status_code=403, detail="Not authorized to post homework in this classroom")
-    
+            raise HTTPException(
+                status_code=403,
+                detail="Not authorized to post homework in this classroom",
+            )
+
     homework = Homework(
         id=uuid.uuid4(),
-        title=data.get("title"),
-        description=data.get("description", ""),
-        classroom_id=data.get("classroom_id"),
+        title=title,
+        description=(data.get("description") or "").strip(),
+        classroom_id=classroom_uuid,
         teacher_id=current_user.id,
-        due_date=data.get("due_date"),
-        attachments=data.get("attachments", []),
+        due_date=due_date,
+        attachments=data.get("attachments") or [],
         created_at=datetime.utcnow(),
-        updated_at=datetime.utcnow()
+        updated_at=datetime.utcnow(),
     )
-    
-    db.add(homework)
-    await db.commit()
-    await db.refresh(homework)
-    
+
+    try:
+        db.add(homework)
+        await db.commit()
+        await db.refresh(homework)
+    except IntegrityError as exc:
+        await db.rollback()
+        logger.error("Homework create integrity error: %s", exc)
+        raise HTTPException(
+            status_code=409,
+            detail="Could not create homework due to a data conflict",
+        ) from exc
+    except SQLAlchemyError as exc:
+        await db.rollback()
+        logger.exception("Homework create database error")
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to create homework",
+        ) from exc
+
     return {
         "message": "Homework posted successfully",
         "homework": {
@@ -393,8 +451,8 @@ async def create_homework(
             "due_date": homework.due_date.isoformat() if homework.due_date else None,
             "classroom_id": str(homework.classroom_id),
             "teacher_id": str(homework.teacher_id),
-            "created_at": homework.created_at.isoformat() if homework.created_at else None
-        }
+            "created_at": homework.created_at.isoformat() if homework.created_at else None,
+        },
     }
 
 
@@ -439,7 +497,7 @@ async def get_student_tracking(
     classrooms_result = await db.execute(
         select(Classroom.id).where(Classroom.school_id == school_id)
     )
-    classroom_ids = [str(row[0]) for row in classrooms_result.all()]
+    classroom_ids = [row[0] for row in classrooms_result.all()]
     
     if not classroom_ids:
         return {"students": []}
