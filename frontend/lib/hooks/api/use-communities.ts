@@ -4,6 +4,27 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { communitiesAPI } from '@/services/api'
 import type { ApiCommunity, ApiDiscussion, ApiDiscussionComment } from '@/lib/types/api'
 
+function patchCommunityMembership(community: ApiCommunity, isMember: boolean): ApiCommunity {
+  const wasMember = Boolean(community.is_member)
+  let memberDelta = 0
+  if (isMember && !wasMember) memberDelta = 1
+  if (!isMember && wasMember) memberDelta = -1
+  return {
+    ...community,
+    is_member: isMember,
+    member_count: Math.max(0, (community.member_count ?? 0) + memberDelta),
+  }
+}
+
+function patchCommunityList(
+  list: ApiCommunity[] | undefined,
+  communityId: string,
+  isMember: boolean
+): ApiCommunity[] | undefined {
+  if (!list) return list
+  return list.map((c) => (c.id === communityId ? patchCommunityMembership(c, isMember) : c))
+}
+
 function toggleDiscussionLike(discussion: ApiDiscussion): ApiDiscussion {
   const liked = !discussion.liked
   const delta = liked ? 1 : -1
@@ -54,6 +75,7 @@ export function useCommunities() {
       const { data } = await communitiesAPI.getAll()
       return (data.communities ?? []) as ApiCommunity[]
     },
+    refetchOnMount: 'always',
   })
 }
 
@@ -65,6 +87,7 @@ export function useCommunity(id: string) {
       return (data.community ?? data) as ApiCommunity
     },
     enabled: Boolean(id),
+    refetchOnMount: 'always',
   })
 }
 
@@ -109,10 +132,44 @@ export function useDiscussionComments(discussionId: string, sort = 'recent') {
 export function useJoinCommunity() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (communityId: string) => communitiesAPI.join(communityId),
-    onSuccess: (_data, communityId) => {
+    mutationFn: async (communityId: string) => {
+      const list = qc.getQueryData<ApiCommunity[]>(['communities'])
+      const single = qc.getQueryData<ApiCommunity>(['communities', communityId])
+      if (list?.find((c) => c.id === communityId)?.is_member || single?.is_member) {
+        return { message: 'Already joined' }
+      }
+      return communitiesAPI.join(communityId)
+    },
+    onMutate: async (communityId) => {
+      await qc.cancelQueries({ queryKey: ['communities'] })
+
+      const previousList = qc.getQueryData<ApiCommunity[]>(['communities'])
+      const previousCommunity = qc.getQueryData<ApiCommunity>(['communities', communityId])
+
+      const alreadyMember = previousList?.find((c) => c.id === communityId)?.is_member
+        ?? previousCommunity?.is_member
+      if (alreadyMember) return { previousList, previousCommunity, skipped: true }
+
+      qc.setQueryData<ApiCommunity[]>(['communities'], (old) =>
+        patchCommunityList(old, communityId, true)
+      )
+      qc.setQueryData<ApiCommunity>(['communities', communityId], (old) =>
+        old ? patchCommunityMembership(old, true) : old
+      )
+
+      return { previousList, previousCommunity, skipped: false }
+    },
+    onError: (_err, communityId, context) => {
+      if (context?.skipped) return
+      if (context?.previousList) qc.setQueryData(['communities'], context.previousList)
+      if (context?.previousCommunity) {
+        qc.setQueryData(['communities', communityId], context.previousCommunity)
+      }
+    },
+    onSettled: (_data, _err, communityId) => {
       qc.invalidateQueries({ queryKey: ['communities'] })
       qc.invalidateQueries({ queryKey: ['communities', communityId] })
+      qc.invalidateQueries({ queryKey: ['community-feed'] })
     },
   })
 }
@@ -121,10 +178,32 @@ export function useLeaveCommunity() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (communityId: string) => communitiesAPI.leave(communityId),
-    onSuccess: (_data, communityId) => {
+    onMutate: async (communityId) => {
+      await qc.cancelQueries({ queryKey: ['communities'] })
+
+      const previousList = qc.getQueryData<ApiCommunity[]>(['communities'])
+      const previousCommunity = qc.getQueryData<ApiCommunity>(['communities', communityId])
+
+      qc.setQueryData<ApiCommunity[]>(['communities'], (old) =>
+        patchCommunityList(old, communityId, false)
+      )
+      qc.setQueryData<ApiCommunity>(['communities', communityId], (old) =>
+        old ? patchCommunityMembership(old, false) : old
+      )
+
+      return { previousList, previousCommunity }
+    },
+    onError: (_err, communityId, context) => {
+      if (context?.previousList) qc.setQueryData(['communities'], context.previousList)
+      if (context?.previousCommunity) {
+        qc.setQueryData(['communities', communityId], context.previousCommunity)
+      }
+    },
+    onSettled: (_data, _err, communityId) => {
       qc.invalidateQueries({ queryKey: ['communities'] })
       qc.invalidateQueries({ queryKey: ['communities', communityId] })
       qc.removeQueries({ queryKey: ['communities', communityId, 'discussions'] })
+      qc.invalidateQueries({ queryKey: ['community-feed'] })
     },
   })
 }

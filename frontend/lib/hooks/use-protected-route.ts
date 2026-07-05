@@ -6,7 +6,11 @@ import { isPublicPath } from '@/lib/auth/routes'
 import { saveLastRoute } from '@/lib/auth/session'
 import { useAuth } from '@/lib/providers/auth-provider'
 
-export function useProtectedRoute(): { isReady: boolean; isAuthenticated: boolean } {
+export function useProtectedRoute(): {
+  isReady: boolean
+  isAuthenticated: boolean
+  isLoading: boolean
+} {
   const router = useRouter()
   const pathname = usePathname()
   const { isReady, isAuthenticated } = useAuth()
@@ -22,5 +26,9 @@ export function useProtectedRoute(): { isReady: boolean; isAuthenticated: boolea
     router.replace('/login')
   }, [isReady, isAuthenticated, pathname, router])
 
-  return { isReady, isAuthenticated: isAuthenticated && isReady }
+  return {
+    isReady,
+    isAuthenticated: isAuthenticated && isReady,
+    isLoading: !isReady,
+  }
 }

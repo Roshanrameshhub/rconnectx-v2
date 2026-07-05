@@ -2,6 +2,7 @@ import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
 import { getApiBaseUrl } from '@/lib/config/api'
 import { useAuthStore } from '@/lib/store'
 import { markSessionExpired } from '@/lib/auth/session'
+import { isAuthBootstrapping } from '@/lib/auth/bootstrap'
 
 export const API_BASE_URL = getApiBaseUrl()
 
@@ -101,7 +102,7 @@ api.interceptors.response.use(
         original.headers.Authorization = `Bearer ${newToken}`
         return api(original)
       }
-      if (typeof window !== 'undefined') {
+      if (typeof window !== 'undefined' && !isAuthBootstrapping()) {
         useAuthStore.getState().logout()
         localStorage.removeItem('auth-storage')
         markSessionExpired()

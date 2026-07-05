@@ -132,6 +132,9 @@ export function CommunityDetailHero({
           </Button>
         ) : (
           <>
+            <span className="inline-flex items-center rounded-full bg-primary/15 px-3 py-1 text-xs font-medium text-primary">
+              Joined
+            </span>
             <Button variant="outline" onClick={onLeave} disabled={leavePending}>
               Leave
             </Button>

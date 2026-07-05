@@ -1,13 +1,14 @@
 'use client'
 
 import { useState } from 'react'
-import { MessageCircle, Send, Smile, ImageIcon, Bold, Code } from 'lucide-react'
+import { MessageCircle, Send, Smile } from 'lucide-react'
 import { toast } from 'sonner'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { CardSkeleton } from '@/components/ui/loading-skeleton'
 import { EmptyState } from '@/components/ui/empty-state'
+import { MediaUpload, getUploadedUrls, type UploadedMedia } from '@/components/ui/media-upload'
 import { communitiesAPI } from '@/services/api'
 import type { ApiDiscussionComment } from '@/lib/types/api'
 import {
@@ -27,22 +28,38 @@ interface DiscussionCommentsProps {
 
 const EMOJI_QUICK = ['👍', '❤️', '🔥', '😂', '🎉', '💡']
 
-function renderMarkdownLite(content: string) {
-  const codeBlock = content.match(/```([\s\S]*?)```/)
-  if (codeBlock) {
-    const before = content.slice(0, codeBlock.index)
-    const after = content.slice((codeBlock.index ?? 0) + codeBlock[0].length)
-    return (
-      <div className="space-y-2">
-        {before && <p className="whitespace-pre-wrap text-sm">{before}</p>}
-        <pre className="overflow-x-auto rounded-lg bg-secondary/60 p-3 text-xs">
-          <code>{codeBlock[1]}</code>
-        </pre>
-        {after && <p className="whitespace-pre-wrap text-sm">{after}</p>}
-      </div>
-    )
-  }
-  return <p className="whitespace-pre-wrap text-sm text-foreground">{content}</p>
+function renderContent(content: string) {
+  const parts = content.split(/(!\[.*?\]\(.*?\))/g)
+  return (
+    <div className="space-y-2 text-sm text-foreground">
+      {parts.map((part, i) => {
+        const imgMatch = part.match(/^!\[.*?\]\((.*?)\)$/)
+        if (imgMatch) {
+          return (
+            <img
+              key={i}
+              src={getMediaUrl(imgMatch[1])}
+              alt="Comment attachment"
+              className="max-h-64 rounded-lg border border-border/50 object-contain"
+            />
+          )
+        }
+        if (!part.trim()) return null
+        return (
+          <p key={i} className="whitespace-pre-wrap">
+            {part}
+          </p>
+        )
+      })}
+    </div>
+  )
+}
+
+function buildCommentBody(text: string, imageUrls: string[]): string {
+  const trimmed = text.trim()
+  const images = imageUrls.map((url) => `![image](${url})`).join('\n')
+  if (trimmed && images) return `${trimmed}\n${images}`
+  return trimmed || images
 }
 
 export function DiscussionComments({ discussionId }: DiscussionCommentsProps) {
@@ -53,11 +70,16 @@ export function DiscussionComments({ discussionId }: DiscussionCommentsProps) {
   const commentMutation = useCommentOnDiscussion(discussionId)
   const replyMutation = useReplyToDiscussionComment(discussionId)
   const [newComment, setNewComment] = useState('')
+  const [commentImages, setCommentImages] = useState<UploadedMedia[]>([])
   const [replyTo, setReplyTo] = useState<string | null>(null)
   const [replyText, setReplyText] = useState('')
   const [replies, setReplies] = useState<Record<string, ApiDiscussionComment[]>>({})
   const [expandedReplies, setExpandedReplies] = useState<Record<string, boolean>>({})
   const [loadingReplies, setLoadingReplies] = useState<Record<string, boolean>>({})
+
+  const uploadsPending = commentImages.some((i) => i.status === 'uploading' || i.status === 'pending')
+  const uploadedUrls = getUploadedUrls(commentImages)
+  const canSubmit = (newComment.trim() || uploadedUrls.length > 0) && !uploadsPending
 
   const sortedComments = [...comments].sort((a, b) => {
     if (sort === 'oldest') {
@@ -84,10 +106,12 @@ export function DiscussionComments({ discussionId }: DiscussionCommentsProps) {
 
   const handleSubmitComment = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!newComment.trim()) return
+    if (!canSubmit) return
+    const body = buildCommentBody(newComment, uploadedUrls)
     try {
-      await commentMutation.mutateAsync(newComment.trim())
+      await commentMutation.mutateAsync(body)
       setNewComment('')
+      setCommentImages([])
       refetch()
       toast.success('Comment added')
     } catch {
@@ -110,10 +134,7 @@ export function DiscussionComments({ discussionId }: DiscussionCommentsProps) {
     }
   }
 
-  const appendEmoji = (emoji: string, target: 'comment' | 'reply') => {
-    if (target === 'comment') setNewComment((v) => v + emoji)
-    else setReplyText((v) => v + emoji)
-  }
+  const appendEmoji = (emoji: string) => setNewComment((v) => v + emoji)
 
   return (
     <div className="space-y-6">
@@ -134,47 +155,59 @@ export function DiscussionComments({ discussionId }: DiscussionCommentsProps) {
         </div>
       </div>
 
-      {/* Compact composer */}
-      <form onSubmit={handleSubmitComment} className={`${COMMUNITY_CARD} flex gap-3 p-4`}>
-        <Avatar className="h-9 w-9 shrink-0">
-          <AvatarImage src={getMediaUrl(currentUser?.avatar)} />
-          <AvatarFallback className="bg-primary/15 text-xs text-primary">
-            {getInitials(currentUser?.name ?? 'You')}
-          </AvatarFallback>
-        </Avatar>
-        <div className="min-w-0 flex-1 space-y-2">
-          <Input
-            placeholder="Add a comment..."
-            value={newComment}
-            onChange={(e) => setNewComment(e.target.value)}
-            className="h-10 bg-secondary/30"
-          />
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex gap-0.5">
-              {EMOJI_QUICK.slice(0, 4).map((emoji) => (
-                <button
-                  key={emoji}
-                  type="button"
-                  className="rounded p-1.5 text-sm hover:bg-secondary/60"
-                  onClick={() => appendEmoji(emoji, 'comment')}
-                >
-                  {emoji}
-                </button>
-              ))}
-              <Button type="button" variant="ghost" size="sm" className="h-8 w-8 p-0" onClick={() => setNewComment((v) => v + ' **bold**')}>
-                <Bold className="h-3.5 w-3.5" />
-              </Button>
-              <Button type="button" variant="ghost" size="sm" className="h-8 w-8 p-0" onClick={() => setNewComment((v) => v + ' ```\n\n```')}>
-                <Code className="h-3.5 w-3.5" />
-              </Button>
-              <Button type="button" variant="ghost" size="sm" className="h-8 w-8 p-0" onClick={() => toast.info('Paste an image URL in your comment')}>
-                <ImageIcon className="h-3.5 w-3.5" />
+      <form onSubmit={handleSubmitComment} className={`${COMMUNITY_CARD} space-y-3 p-4`}>
+        <div className="flex gap-3">
+          <Avatar className="h-9 w-9 shrink-0">
+            <AvatarImage src={getMediaUrl(currentUser?.avatar)} />
+            <AvatarFallback className="bg-primary/15 text-xs text-primary">
+              {getInitials(currentUser?.name ?? 'You')}
+            </AvatarFallback>
+          </Avatar>
+          <div className="min-w-0 flex-1 space-y-2">
+            <Input
+              placeholder="Add a comment..."
+              value={newComment}
+              onChange={(e) => setNewComment(e.target.value)}
+              className="h-10 bg-secondary/30"
+            />
+            {commentImages.length > 0 && (
+              <MediaUpload
+                variant="inline"
+                value={commentImages}
+                onChange={setCommentImages}
+                maxFiles={3}
+                hideButton
+                disabled={commentMutation.isPending}
+                className="block w-full"
+              />
+            )}
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-0.5">
+                {EMOJI_QUICK.map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    className="rounded p-1.5 text-sm hover:bg-secondary/60"
+                    onClick={() => appendEmoji(emoji)}
+                  >
+                    {emoji}
+                  </button>
+                ))}
+                {commentImages.length === 0 && (
+                  <MediaUpload
+                    variant="inline"
+                    value={commentImages}
+                    onChange={setCommentImages}
+                    maxFiles={3}
+                    disabled={commentMutation.isPending}
+                  />
+                )}
+              </div>
+              <Button type="submit" size="sm" disabled={commentMutation.isPending || !canSubmit}>
+                <Send className="mr-1.5 h-3.5 w-3.5" />
+                Send
               </Button>
             </div>
-            <Button type="submit" size="sm" disabled={commentMutation.isPending || !newComment.trim()}>
-              <Send className="mr-1.5 h-3.5 w-3.5" />
-              Send
-            </Button>
           </div>
         </div>
       </form>
@@ -216,7 +249,7 @@ export function DiscussionComments({ discussionId }: DiscussionCommentsProps) {
                     />
                     <span className="text-xs text-muted-foreground">{formatTimeAgo(comment.created_at)}</span>
                   </div>
-                  <div className="mt-1.5">{renderMarkdownLite(comment.content)}</div>
+                  <div className="mt-1.5">{renderContent(comment.content)}</div>
                   <div className="mt-2 flex flex-wrap items-center gap-3">
                     <button
                       type="button"
@@ -225,17 +258,29 @@ export function DiscussionComments({ discussionId }: DiscussionCommentsProps) {
                     >
                       Reply
                     </button>
-                    <button type="button" className="text-xs text-muted-foreground hover:text-primary" onClick={() => toast.success('Reaction added')}>
+                    <button
+                      type="button"
+                      className="text-xs text-muted-foreground hover:text-primary"
+                      onClick={() => toast.success('Reaction added')}
+                    >
                       <Smile className="mr-1 inline h-3 w-3" />
                       Like
                     </button>
                     {isOwner && (
-                      <button type="button" className="text-xs text-muted-foreground" onClick={() => toast.info('Editing is not available yet')}>
+                      <button
+                        type="button"
+                        className="text-xs text-muted-foreground"
+                        onClick={() => toast.info('Editing is not available yet')}
+                      >
                         Edit
                       </button>
                     )}
                     {isOwner && (
-                      <button type="button" className="text-xs text-destructive/80" onClick={() => toast.info('Deleting is not available yet')}>
+                      <button
+                        type="button"
+                        className="text-xs text-destructive/80"
+                        onClick={() => toast.info('Deleting is not available yet')}
+                      >
                         Delete
                       </button>
                     )}
@@ -259,7 +304,11 @@ export function DiscussionComments({ discussionId }: DiscussionCommentsProps) {
                         onChange={(e) => setReplyText(e.target.value)}
                         className="h-9 bg-secondary/30 text-sm"
                       />
-                      <Button size="sm" onClick={() => handleSubmitReply(comment.id)} disabled={replyMutation.isPending || !replyText.trim()}>
+                      <Button
+                        size="sm"
+                        onClick={() => handleSubmitReply(comment.id)}
+                        disabled={replyMutation.isPending || !replyText.trim()}
+                      >
                         Reply
                       </Button>
                     </div>
@@ -279,7 +328,7 @@ export function DiscussionComments({ discussionId }: DiscussionCommentsProps) {
                             <span className="text-xs font-medium">{reply.author.name}</span>
                             <span className="text-xs text-muted-foreground">{formatTimeAgo(reply.created_at)}</span>
                           </div>
-                          <div className="mt-1">{renderMarkdownLite(reply.content)}</div>
+                          <div className="mt-1">{renderContent(reply.content)}</div>
                         </div>
                       </div>
                     ))}

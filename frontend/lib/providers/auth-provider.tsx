@@ -14,6 +14,7 @@ import { toast } from 'sonner'
 import { authAPI } from '@/services/api'
 import { useAuthStore } from '@/lib/store'
 import { markSessionExpired, waitForAuthStoreHydration } from '@/lib/auth/session'
+import { setAuthBootstrapping } from '@/lib/auth/bootstrap'
 
 export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated'
 
@@ -58,6 +59,18 @@ function mapUserFromResponse(data: unknown): Parameters<ReturnType<typeof useAut
   }
 }
 
+function readTokenFromStorage(): string | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const raw = localStorage.getItem('auth-storage')
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as { state?: { token?: string } }
+    return parsed.state?.token ?? null
+  } catch {
+    return null
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>('loading')
   const setUser = useAuthStore((s) => s.setUser)
@@ -79,25 +92,50 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 
   const validateSession = useCallback(async () => {
-    await waitForAuthStoreHydration()
-
-    const { token } = useAuthStore.getState()
-    if (!token) {
-      setStatus('unauthenticated')
-      return
-    }
+    setAuthBootstrapping(true)
+    setStatus('loading')
 
     try {
-      const { data } = await authAPI.me()
-      setUser(mapUserFromResponse(data))
-      setStatus('authenticated')
-    } catch (error) {
-      if (isAxiosError(error) && error.response?.status === 401) {
-        clearSession(true)
+      await waitForAuthStoreHydration()
+
+      let token = useAuthStore.getState().token
+      if (!token) {
+        token = readTokenFromStorage()
+        if (token) {
+          const refreshToken = useAuthStore.getState().refreshToken
+          useAuthStore.getState().setTokens(token, refreshToken ?? '')
+        }
+      }
+
+      if (!token) {
+        setStatus('unauthenticated')
         return
       }
-      // Network/server errors: keep stored tokens and allow offline-ish usage
-      setStatus('authenticated')
+
+      // Trust cached user while validating so protected pages don't flash login
+      const cachedUser = useAuthStore.getState().user
+      if (cachedUser) {
+        setStatus('authenticated')
+      }
+
+      try {
+        const { data } = await authAPI.me()
+        setUser(mapUserFromResponse(data))
+        setStatus('authenticated')
+      } catch (error) {
+        if (isAxiosError(error) && error.response?.status === 401) {
+          clearSession(true)
+          return
+        }
+        // Network/server errors: keep stored session
+        if (cachedUser || token) {
+          setStatus('authenticated')
+        } else {
+          setStatus('unauthenticated')
+        }
+      }
+    } finally {
+      setAuthBootstrapping(false)
     }
   }, [clearSession, setUser])
 

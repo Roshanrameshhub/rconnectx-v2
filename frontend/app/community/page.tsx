@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { Flame, MessageSquare, Plus, TrendingUp } from 'lucide-react'
 import { toast } from 'sonner'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { AppShell } from '@/components/layout/app-shell'
 import { CardSkeleton } from '@/components/ui/loading-skeleton'
@@ -53,7 +53,6 @@ export default function CommunityPage() {
 function CommunityPageContent() {
   useProtectedRoute()
   const searchParams = useSearchParams()
-  const queryClient = useQueryClient()
   const likeMutation = useLikeDiscussion()
   const shareMutation = useShareDiscussion()
   const joinMutation = useJoinCommunity()
@@ -172,9 +171,9 @@ function CommunityPageContent() {
     async (discussionId: string) => {
       try {
         await likeMutation.mutateAsync(discussionId)
-      } catch {
-        toast.error('Could not update like')
-      }
+    } catch {
+      toast.error('Could not update like')
+    }
     },
     [likeMutation]
   )
@@ -204,8 +203,6 @@ function CommunityPageContent() {
         await joinMutation.mutateAsync(communityId)
         toast.success('Joined community')
       }
-      await queryClient.invalidateQueries({ queryKey: ['communities'] })
-      await queryClient.invalidateQueries({ queryKey: ['community-feed'] })
     } catch {
       toast.error('Could not update membership')
     }
@@ -225,12 +222,12 @@ function CommunityPageContent() {
             { label: 'Communities' },
           ]}
           actions={
-            <Link href="/communities/new">
-              <Button className="glow-primary">
+              <Link href="/communities/new">
+                <Button className="glow-primary">
                 <Plus className="mr-2 h-4 w-4" />
-                New Community
-              </Button>
-            </Link>
+                  New Community
+                </Button>
+              </Link>
           }
         />
 
@@ -291,7 +288,7 @@ function CommunityPageContent() {
                 selected={selectedCommunity}
                 onSelect={setSelectedCommunity}
               />
-            </div>
+              </div>
 
             <DiscussionFiltersBar
               sortBy={sortBy}
@@ -305,7 +302,7 @@ function CommunityPageContent() {
 
             {loading && <CardSkeleton count={4} />}
 
-            {!loading && filteredDiscussions.length === 0 && (
+              {!loading && filteredDiscussions.length === 0 && (
               <EmptyState
                 icon={MessageSquare}
                 title="No discussions yet"
@@ -330,7 +327,7 @@ function CommunityPageContent() {
                         searchQuery={searchQuery}
                         onLike={handleLike}
                         onShare={handleShare}
-                        likePending={likeMutation.isPending}
+                        likePending={likeMutation.isPending && likeMutation.variables === d.id}
                       />
                     ))}
                   </DiscussionSectionCard>
@@ -346,7 +343,7 @@ function CommunityPageContent() {
                         searchQuery={searchQuery}
                         onLike={handleLike}
                         onShare={handleShare}
-                        likePending={likeMutation.isPending}
+                        likePending={likeMutation.isPending && likeMutation.variables === d.id}
                       />
                     ))}
                   </DiscussionSectionCard>
@@ -361,15 +358,15 @@ function CommunityPageContent() {
                       searchQuery={searchQuery}
                       onLike={handleLike}
                       onShare={handleShare}
-                      likePending={likeMutation.isPending}
+                      likePending={likeMutation.isPending && likeMutation.variables === d.id}
                     />
                   ))}
                 </DiscussionSectionCard>
-              </div>
+            </div>
             )}
           </>
         )}
-      </div>
+        </div>
     </AppShell>
   )
 }

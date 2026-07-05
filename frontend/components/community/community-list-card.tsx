@@ -76,18 +76,31 @@ export function CommunityListCard({
       )}
 
       <div className="mt-auto flex gap-2 pt-5">
-        {onJoinToggle && (
+        {onJoinToggle && !community.is_member && (
           <Button
             size="sm"
-            variant={community.is_member ? 'outline' : 'default'}
-            className={community.is_member ? '' : 'glow-primary flex-1'}
+            className="glow-primary flex-1"
             disabled={joinPending}
             onClick={(e) => {
               e.preventDefault()
               onJoinToggle(community.id)
             }}
           >
-            {community.is_member ? 'Leave' : 'Join'}
+            {joinPending ? 'Joining...' : 'Join'}
+          </Button>
+        )}
+        {onJoinToggle && community.is_member && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="flex-1"
+            disabled={joinPending}
+            onClick={(e) => {
+              e.preventDefault()
+              onJoinToggle(community.id)
+            }}
+          >
+            {joinPending ? 'Updating...' : 'Leave'}
           </Button>
         )}
         <Button size="sm" variant="outline" className="flex-1" asChild>
