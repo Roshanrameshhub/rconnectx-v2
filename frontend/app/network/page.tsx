@@ -11,8 +11,13 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { ConnectButton } from '@/components/social/connect-button'
 import { NetworkFilterSheet } from '@/components/network/network-filter-sheet'
-import { usersAPI, messagesAPI, communitiesAPI } from '@/services/api'
+import { usersAPI, messagesAPI } from '@/services/api'
 import { useProtectedRoute } from '@/lib/hooks/use-protected-route'
+import {
+  useCommunities,
+  useJoinCommunity,
+  useLeaveCommunity,
+} from '@/lib/hooks/api/use-communities'
 import { getInitials, roleLabel } from '@/lib/utils/format'
 import { formatLocation } from '@/lib/utils/location'
 import { normalizeLinkedIn, normalizeGitHub, normalizeWebsite } from '@/lib/utils/links'
@@ -66,10 +71,12 @@ function NetworkPageContent() {
 
   const [activeTab, setActiveTab] = useState<'people' | 'communities'>('people')
   const [members, setMembers] = useState<ApiUserRecommendation[]>([])
-  const [communities, setCommunities] = useState<ApiCommunity[]>([])
-  const [joinedCommunities, setJoinedCommunities] = useState<Record<string, boolean>>({})
   const [loadingMembers, setLoadingMembers] = useState(true)
-  const [loadingCommunities, setLoadingCommunities] = useState(false)
+  const communitiesQuery = useCommunities()
+  const joinMutation = useJoinCommunity()
+  const leaveMutation = useLeaveCommunity()
+  const communities = communitiesQuery.data ?? []
+  const loadingCommunities = communitiesQuery.isLoading
   const [filters, setFilters] = useState<NetworkFilters>(EMPTY_NETWORK_FILTERS)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
@@ -97,23 +104,9 @@ function NetworkPageContent() {
     }
   }, [])
 
-  const loadCommunities = useCallback(async () => {
-    setLoadingCommunities(true)
-    try {
-      const { data } = await communitiesAPI.getAll()
-      setCommunities(data.communities || [])
-    } catch {
-      setCommunities([])
-      toast.error('Failed to load communities')
-    } finally {
-      setLoadingCommunities(false)
-    }
-  }, [])
-
   useEffect(() => {
     loadMembers()
-    loadCommunities()
-  }, [loadMembers, loadCommunities])
+  }, [loadMembers])
 
   useEffect(() => {
     setVisibleCount(PAGE_SIZE)
@@ -154,22 +147,22 @@ function NetworkPageContent() {
   }
 
   const handleJoinToggle = async (communityId: string) => {
-    const isJoined = joinedCommunities[communityId]
+    const community = communities.find((c) => c.id === communityId)
+    if (!community) return
     try {
-      if (isJoined) {
-        await communitiesAPI.leave(communityId)
-        setJoinedCommunities((prev) => ({ ...prev, [communityId]: false }))
+      if (community.is_member) {
+        await leaveMutation.mutateAsync(communityId)
         toast.success('Left community')
       } else {
-        await communitiesAPI.join(communityId)
-        setJoinedCommunities((prev) => ({ ...prev, [communityId]: true }))
+        await joinMutation.mutateAsync(communityId)
         toast.success('Joined community')
       }
-      loadCommunities()
     } catch {
       toast.error('Failed to update community')
     }
   }
+
+  const joinPending = joinMutation.isPending || leaveMutation.isPending
 
   const resetFilters = () => {
     setFilters(EMPTY_NETWORK_FILTERS)
@@ -436,7 +429,7 @@ function NetworkPageContent() {
               <>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                   {visibleCommunityList.map((community) => {
-                    const isJoined = joinedCommunities[community.id]
+                    const isMember = Boolean(community.is_member)
                     return (
                       <div
                         key={community.id}
@@ -461,12 +454,13 @@ function NetworkPageContent() {
                         )}
                         <div className="grid grid-cols-2 gap-2 mt-auto pt-2 border-t border-border/30">
                           <Button
-                            variant={isJoined ? 'outline' : 'default'}
+                            variant={isMember ? 'outline' : 'default'}
                             size="sm"
+                            disabled={joinPending}
                             onClick={() => handleJoinToggle(community.id)}
                             className="text-xs h-8"
                           >
-                            {isJoined ? 'Leave' : 'Join'}
+                            {joinPending ? 'Updating...' : isMember ? 'Leave' : 'Join'}
                           </Button>
                           <Button variant="ghost" size="sm" asChild className="text-xs h-8 border border-border/40">
                             <Link href={`/communities/${community.id}`}>View</Link>

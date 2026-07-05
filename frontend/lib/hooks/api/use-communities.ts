@@ -68,12 +68,28 @@ function patchCommunityDiscussions(
   }
 }
 
+function normalizeCommunities(communities: ApiCommunity[]): ApiCommunity[] {
+  return communities.map((community) => {
+    if (process.env.NODE_ENV === 'development' && community.is_member === undefined) {
+      console.warn(
+        '[useCommunities] GET /communities missing is_member for community:',
+        community.id,
+        community
+      )
+    }
+    return {
+      ...community,
+      is_member: Boolean(community.is_member),
+    }
+  })
+}
+
 export function useCommunities() {
   return useQuery({
     queryKey: ['communities'] as const,
     queryFn: async () => {
       const { data } = await communitiesAPI.getAll()
-      return (data.communities ?? []) as ApiCommunity[]
+      return normalizeCommunities((data.communities ?? []) as ApiCommunity[])
     },
     refetchOnMount: 'always',
   })

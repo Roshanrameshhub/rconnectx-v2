@@ -29,7 +29,13 @@ import { shareDiscussionLink } from '@/lib/community/share-discussion'
 import { COMMUNITY_CONTAINER, COMMUNITY_SECTION_TITLE, COMMUNITY_STACK } from '@/lib/community/layout'
 import { communitiesAPI } from '@/services/api'
 import { useProtectedRoute } from '@/lib/hooks/use-protected-route'
-import { useJoinCommunity, useLeaveCommunity, useLikeDiscussion, useShareDiscussion } from '@/lib/hooks/api/use-communities'
+import {
+  useCommunities,
+  useJoinCommunity,
+  useLeaveCommunity,
+  useLikeDiscussion,
+  useShareDiscussion,
+} from '@/lib/hooks/api/use-communities'
 import type { ApiCommunity, ApiDiscussion } from '@/lib/types/api'
 
 const DEFAULT_CATEGORIES = [
@@ -68,13 +74,7 @@ function CommunityPageContent() {
     pinnedOnly: false,
   })
 
-  const communitiesQuery = useQuery({
-    queryKey: ['communities'],
-    queryFn: async () => {
-      const { data } = await communitiesAPI.getAll()
-      return (data.communities ?? []) as ApiCommunity[]
-    },
-  })
+  const communitiesQuery = useCommunities()
 
   const discussionsQuery = useQuery({
     queryKey: ['community-feed', sortBy],
