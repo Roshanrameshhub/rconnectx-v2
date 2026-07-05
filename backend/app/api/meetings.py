@@ -1,3 +1,9 @@
+"""Legacy meetings API — DEPRECATED.
+
+Use app.routes.meetings instead. This module is no longer registered in main.py.
+The previous /meetings/create handler inserted rows without organizer_id, causing
+IntegrityError on the production meetings table.
+"""
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select

@@ -1,7 +1,9 @@
+import secrets
+import string
 import uuid
 import logging
 from datetime import datetime, timezone, timedelta
-from typing import Optional
+from typing import Any, Optional
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -295,12 +297,75 @@ def _is_participant(meeting: Meeting, user_id: uuid.UUID) -> bool:
     return meeting.organizer_id == user_id or meeting.invitee_id == user_id
 
 
+@router.post("/create", response_model=dict, status_code=status.HTTP_201_CREATED)
+async def create_instant_meeting(
+    body: dict[str, Any],
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+):
+    """Instant live room (legacy /meetings/create). Organizer is always the authenticated user."""
+    if not current_user.id:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid user session")
+
+    link_code = "".join(secrets.choice(string.ascii_lowercase + string.digits) for _ in range(12))
+    now = datetime.now(timezone.utc)
+    jitsi_url = f"https://meet.jit.si/rconnectx-{link_code}"
+
+    logger.info(
+        "create_instant_meeting user_id=%s organizer_id=%s payload=%s",
+        current_user.id,
+        current_user.id,
+        body,
+    )
+
+    meeting = Meeting(
+        id=uuid.uuid4(),
+        organizer_id=current_user.id,
+        invitee_id=current_user.id,
+        host_id=current_user.id,
+        title=body.get("title") or "New Meeting",
+        description=body.get("description") or "",
+        scheduled_at=now,
+        meeting_type="Live Session",
+        duration_minutes=60,
+        meet_link=jitsi_url,
+        meeting_link=link_code,
+        meeting_provider="jitsi",
+        status="scheduled",
+        created_at=now,
+    )
+    db.add(meeting)
+    await db.flush()
+
+    return {
+        "message": "Meeting created",
+        "meeting": {
+            "id": str(meeting.id),
+            "title": meeting.title,
+            "meeting_link": meeting.meeting_link,
+            "meet_link": meeting.meet_link,
+            "join_url": f"/meeting/{meeting.id}?link={link_code}",
+        },
+    }
+
+
 @router.post("", response_model=dict, status_code=status.HTTP_201_CREATED)
 async def create_meeting(
     body: MeetingCreate,
     current_user: CurrentUser,
     db: AsyncSession = Depends(get_db),
 ):
+    if not current_user.id:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid user session")
+
+    logger.info(
+        "create_meeting user_id=%s organizer_id=%s invitee_id=%s title=%s",
+        current_user.id,
+        current_user.id,
+        body.invitee_id,
+        body.title,
+    )
+
     invitee = await db.get(User, body.invitee_id)
     if not invitee:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Invitee not found")
@@ -544,6 +609,7 @@ async def reschedule_meeting(
 
 
 @router.get("", response_model=dict)
+@router.get("/", response_model=dict, include_in_schema=False)
 async def list_meetings(
     current_user: CurrentUser,
     db: AsyncSession = Depends(get_db),

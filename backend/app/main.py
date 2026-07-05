@@ -6,7 +6,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.api import schools, meetings, ai, bugs
+from app.api import schools, ai, bugs
+from app.routes import meetings as meeting_routes
 from app.api.referrals import router as referrals_router
 from app.api.schools_ai import router as schools_ai_router  # ✅ ADDED SCHOOL AI
 from app.config.settings import get_settings
@@ -103,7 +104,7 @@ async def unhandled_exception_handler(_: Request, exc: Exception):
 
 # ✅ YOUR CUSTOM ROUTERS (FIRST - highest priority)
 app.include_router(schools.router, prefix=settings.API_PREFIX)
-app.include_router(meetings.router, prefix=settings.API_PREFIX)
+app.include_router(meeting_routes.router, prefix=settings.API_PREFIX)
 app.include_router(ai.router, prefix=settings.API_PREFIX)
 app.include_router(bugs.router, prefix=settings.API_PREFIX)
 app.include_router(referrals_router, prefix=settings.API_PREFIX)
