@@ -1,18 +1,26 @@
 'use client'
 
 import { useEffect } from 'react'
-import { useRouter } from 'next/navigation'
-import { useAuthStore } from '@/lib/store'
-import { useAuthHydrated } from '@/lib/hooks/use-auth-hydrated'
+import { usePathname, useRouter } from 'next/navigation'
+import { isPublicPath } from '@/lib/auth/routes'
+import { saveLastRoute } from '@/lib/auth/session'
+import { useAuth } from '@/lib/providers/auth-provider'
 
-export function useProtectedRoute(): void {
+export function useProtectedRoute(): { isReady: boolean; isAuthenticated: boolean } {
   const router = useRouter()
-  const token = useAuthStore((s) => s.token)
-  const hydrated = useAuthHydrated()
+  const pathname = usePathname()
+  const { isReady, isAuthenticated } = useAuth()
 
   useEffect(() => {
-    if (hydrated && !token) {
-      router.replace('/login')
-    }
-  }, [hydrated, token, router])
+    if (!isReady) return
+    if (isAuthenticated) return
+    if (isPublicPath(pathname)) return
+
+    const search = typeof window !== 'undefined' ? window.location.search : ''
+    const fullPath = search ? `${pathname}${search}` : pathname
+    saveLastRoute(fullPath)
+    router.replace('/login')
+  }, [isReady, isAuthenticated, pathname, router])
+
+  return { isReady, isAuthenticated: isAuthenticated && isReady }
 }

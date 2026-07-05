@@ -1,19 +1,8 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { useAuthStore } from '@/lib/store'
+import { useAuth } from '@/lib/providers/auth-provider'
 
-/** True once zustand persist has restored auth from localStorage. */
+/** True once auth bootstrap has finished (persist restored + session validated). */
 export function useAuthHydrated(): boolean {
-  const [hydrated, setHydrated] = useState(false)
-
-  useEffect(() => {
-    if (useAuthStore.persist.hasHydrated()) {
-      setHydrated(true)
-      return
-    }
-    return useAuthStore.persist.onFinishHydration(() => setHydrated(true))
-  }, [])
-
-  return hydrated
+  return useAuth().isReady
 }

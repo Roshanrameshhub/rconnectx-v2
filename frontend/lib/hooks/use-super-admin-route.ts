@@ -3,19 +3,23 @@
 import { useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { useAuthStore } from '@/lib/store'
+import { useAuth } from '@/lib/providers/auth-provider'
 
-export function useSuperAdminRoute(): void {
+export function useSuperAdminRoute(): { isReady: boolean } {
   const router = useRouter()
-  const token = useAuthStore((s) => s.token)
+  const { isReady, isAuthenticated } = useAuth()
   const platformRole = useAuthStore((s) => s.user?.platform_role)
 
   useEffect(() => {
-    if (!token) {
+    if (!isReady) return
+    if (!isAuthenticated) {
       router.replace('/login')
       return
     }
     if (platformRole !== 'SUPER_ADMIN') {
       router.replace('/dashboard')
     }
-  }, [token, platformRole, router])
+  }, [isReady, isAuthenticated, platformRole, router])
+
+  return { isReady }
 }

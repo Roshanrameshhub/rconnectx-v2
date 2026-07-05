@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useAuthStore } from '@/lib/store'
 import { getApiBaseUrl } from '@/lib/config/api'
+import { ToolPageShell } from '@/components/layout/tool-page-shell'
 
 export default function AIHelperPage() {
   const [question, setQuestion] = useState('')
@@ -13,20 +14,20 @@ export default function AIHelperPage() {
 
   const askAI = async () => {
     if (!question.trim()) return
-    
+
     setLoading(true)
     setAnswer('')
-    
+
     try {
       const res = await fetch(`${baseUrl}/ai/homework-help`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ question: question.trim() })
+        body: JSON.stringify({ question: question.trim() }),
       })
-      
+
       if (res.ok) {
         const data = await res.json()
         if (data.success) {
@@ -37,8 +38,7 @@ export default function AIHelperPage() {
       } else {
         setAnswer('Error: Server returned ' + res.status)
       }
-    } catch (error) {
-      console.error('Error:', error)
+    } catch {
       setAnswer('Error: Could not connect to AI service')
     } finally {
       setLoading(false)
@@ -46,37 +46,35 @@ export default function AIHelperPage() {
   }
 
   return (
-    <div className="max-w-4xl mx-auto p-6">
-      <h1 className="text-3xl font-bold mb-6">AI Homework Helper</h1>
-      
-      <div className="bg-white dark:bg-gray-800 rounded-xl p-6 shadow-lg">
+    <ToolPageShell title="AI Homework Helper" description="Get AI assistance for homework and studies">
+      <div className="glass-card p-6">
         <textarea
-          className="w-full p-4 border rounded-lg dark:bg-gray-700 dark:border-gray-600 min-h-[120px] text-gray-900 dark:text-white"
+          className="w-full p-4 border border-border/50 rounded-lg bg-background min-h-[120px] text-foreground"
           placeholder="Ask me anything about your homework..."
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
               e.preventDefault()
-              askAI()
+              void askAI()
             }
           }}
         />
-        <button 
-          onClick={askAI}
+        <button
+          onClick={() => void askAI()}
           disabled={loading || !question.trim()}
-          className="mt-4 px-6 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition disabled:opacity-50 disabled:cursor-not-allowed"
+          className="mt-4 px-6 py-2 bg-primary text-primary-foreground rounded-lg hover:opacity-90 transition disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {loading ? 'Thinking...' : 'Ask AI'}
         </button>
-        
+
         {answer && (
-          <div className="mt-6 p-4 bg-gray-100 dark:bg-gray-700 rounded-lg">
-            <h3 className="font-semibold mb-2 text-gray-900 dark:text-white">Answer:</h3>
-            <p className="whitespace-pre-wrap text-gray-800 dark:text-gray-200">{answer}</p>
+          <div className="mt-6 p-4 rounded-lg bg-secondary/30 border border-border/40">
+            <h3 className="font-semibold mb-2 text-foreground">Answer:</h3>
+            <p className="whitespace-pre-wrap text-foreground/90">{answer}</p>
           </div>
         )}
       </div>
-    </div>
+    </ToolPageShell>
   )
 }

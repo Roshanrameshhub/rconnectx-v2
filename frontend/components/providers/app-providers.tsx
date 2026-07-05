@@ -1,13 +1,18 @@
 'use client'
 
+import { Suspense } from 'react'
 import { Toaster } from '@/components/ui/sonner'
 import { AuthProvider } from '@/lib/providers/auth-provider'
 import { QueryProvider } from '@/lib/providers/query-provider'
+import { RouteTracker } from '@/components/navigation/route-tracker'
 
 export function AppProviders({ children }: { children: React.ReactNode }) {
   return (
     <QueryProvider>
       <AuthProvider>
+        <Suspense fallback={null}>
+          <RouteTracker />
+        </Suspense>
         {children}
         <Toaster richColors position="top-right" />
       </AuthProvider>

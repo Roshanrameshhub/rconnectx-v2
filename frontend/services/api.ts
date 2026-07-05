@@ -1,6 +1,7 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
 import { getApiBaseUrl } from '@/lib/config/api'
 import { useAuthStore } from '@/lib/store'
+import { markSessionExpired } from '@/lib/auth/session'
 
 export const API_BASE_URL = getApiBaseUrl()
 
@@ -103,6 +104,7 @@ api.interceptors.response.use(
       if (typeof window !== 'undefined') {
         useAuthStore.getState().logout()
         localStorage.removeItem('auth-storage')
+        markSessionExpired()
         window.location.href = '/login'
       }
     }

@@ -1,27 +1,43 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { GoogleSignInButton } from '@/components/auth/google-sign-in-button'
 import { EmailVerificationPrompt } from '@/components/auth/email-verification-prompt'
-import { useRouter } from 'next/navigation'
 import { Sparkles, ArrowRight, Mail, Lock, Eye, EyeOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { toast } from 'sonner'
 import { authAPI, getErrorMessage } from '@/services/api'
 import { useAuthStore } from '@/lib/store'
 import { getPostLoginPath } from '@/lib/auth-utils'
 import { persistStreakEvent } from '@/lib/streak'
+import { consumeSessionExpiredFlag } from '@/lib/auth/session'
+import { useAuth } from '@/lib/providers/auth-provider'
 
 export default function LoginPage() {
   const router = useRouter()
   const setAuth = useAuthStore((s) => s.setAuth)
+  const { isReady, isAuthenticated } = useAuth()
   const [showPassword, setShowPassword] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState('')
   const [needsVerification, setNeedsVerification] = useState(false)
   const [formData, setFormData] = useState({ email: '', password: '' })
+
+  useEffect(() => {
+    if (consumeSessionExpiredFlag()) {
+      toast.error('Your session has expired. Please sign in again.')
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!isReady || !isAuthenticated) return
+    const user = useAuthStore.getState().user
+    router.replace(user?.platform_role === 'SUPER_ADMIN' ? '/admin' : '/dashboard')
+  }, [isReady, isAuthenticated, router])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()

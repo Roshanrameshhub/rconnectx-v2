@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import { useAuthStore } from '@/lib/store'
 import { getApiBaseUrl } from '@/lib/config/api'
+import { ToolPageShell } from '@/components/layout/tool-page-shell'
 
 interface Bug {
   id: string
@@ -115,10 +116,8 @@ export default function BugTrackerPage() {
   }
 
   return (
-    <div className="max-w-7xl mx-auto p-6">
-      <h1 className="text-3xl font-bold mb-6 text-gray-900 dark:text-white">🐛 Bug Tracker</h1>
-
-      {/* Tabs */}
+    <ToolPageShell title="Bug Tracker" description="Report and track platform issues">
+    <div>
       <div className="flex gap-2 mb-6 border-b border-gray-200 dark:border-gray-700 pb-2">
         <button
           onClick={() => setActiveTab('all')}
@@ -218,5 +217,6 @@ export default function BugTrackerPage() {
         )}
       </div>
     </div>
+    </ToolPageShell>
   )
 }

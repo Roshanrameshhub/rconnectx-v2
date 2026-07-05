@@ -19,6 +19,8 @@ import {
   School,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { BackButton } from '@/components/navigation/back-button'
+import { shouldShowBackButton } from '@/lib/auth/routes'
 import { useAuthStore } from '@/lib/store'
 import { useLogout } from '@/lib/hooks/use-logout'
 
@@ -99,8 +101,14 @@ export function AdminShell({
         </div>
       </aside>
       <main className="flex-1 min-w-0">
-        <header className="h-14 border-b border-slate-800 bg-slate-900/50 flex items-center px-6">
-          <h2 className="text-lg font-semibold text-white">{title}</h2>
+        <header className="h-14 border-b border-slate-800 bg-slate-900/50 flex items-center gap-3 px-6">
+          {shouldShowBackButton(pathname) && (
+            <BackButton
+              className="text-slate-400 hover:text-white hover:bg-slate-800/50"
+              fallbackHref="/admin"
+            />
+          )}
+          <h2 className="text-lg font-semibold text-white truncate">{title}</h2>
         </header>
         <div className="p-6">{children}</div>
       </main>

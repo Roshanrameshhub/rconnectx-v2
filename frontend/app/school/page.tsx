@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import { useAuthStore } from '@/lib/store'
 import { getApiBaseUrl } from '@/lib/config/api'
+import { ToolPageShell } from '@/components/layout/tool-page-shell'
 
 interface School {
   id: string
@@ -313,10 +314,8 @@ export default function SchoolPage() {
 
   // ─── Render ────────────────────────────────────────────
   return (
-    <div className="max-w-7xl mx-auto p-6">
-      <h1 className="text-3xl font-bold mb-6 text-gray-900 dark:text-white">School System</h1>
-
-      {/* School Selector */}
+    <ToolPageShell title="School System" description="Manage classrooms, homework, and student tracking">
+    <div>
       <div className="flex flex-wrap items-center gap-3 mb-6">
         {schools.map((s) => (
           <button
@@ -673,5 +672,6 @@ export default function SchoolPage() {
         </div>
       )}
     </div>
+    </ToolPageShell>
   )
 }

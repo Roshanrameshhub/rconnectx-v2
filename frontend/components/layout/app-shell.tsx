@@ -48,6 +48,8 @@ import { getMediaUrl } from '@/lib/config/api'
 import { ConversationPresence } from '@/components/messaging/conversation-presence'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { readAndClearStreakEvent, type StreakEventPayload } from '@/lib/streak'
+import { BackButton } from '@/components/navigation/back-button'
+import { shouldShowBackButton } from '@/lib/auth/routes'
 
 // ─── Nav Items ────────────────────────────────────────────────────────────────
 
@@ -66,6 +68,7 @@ interface AppShellProps {
   title?: string
   header?: React.ReactNode
   mainClassName?: string
+  showBack?: boolean
 }
 
 function MobileNav() {
@@ -184,6 +187,7 @@ function Sidebar() {
 interface TopbarProps {
   title?: string
   header?: React.ReactNode
+  showBack?: boolean
   onOpenNotifications: () => void
   onOpenMessages: () => void
   unreadNotifications: number
@@ -195,6 +199,7 @@ interface TopbarProps {
 function Topbar({
   title,
   header,
+  showBack,
   onOpenNotifications,
   onOpenMessages,
   unreadNotifications,
@@ -202,10 +207,14 @@ function Topbar({
   streakCount,
   onOpenStreak,
 }: TopbarProps) {
+  const pathname = usePathname()
+  const displayBack = showBack ?? shouldShowBackButton(pathname)
+
   return (
     <header className="sticky top-0 z-30 h-14 flex items-center gap-3 px-4 border-b border-border bg-background/80 backdrop-blur-xl shrink-0">
+      {displayBack && <BackButton />}
       {/* Page title or custom header — left side */}
-      <div className="flex-1 min-w-0">
+      <div className="flex-1 min-w-0 flex items-center gap-2">
         {header ? (
           header
         ) : title ? (
@@ -588,7 +597,7 @@ function StreakCelebrationModal({
 
 // ─── AppShell (root export) ───────────────────────────────────────────────────
 
-export function AppShell({ children, title, header, mainClassName }: AppShellProps) {
+export function AppShell({ children, title, header, mainClassName, showBack }: AppShellProps) {
   const user = useAuthStore((s) => s.user)
   usePresence()
   usePushNotifications(Boolean(user))
@@ -654,6 +663,7 @@ export function AppShell({ children, title, header, mainClassName }: AppShellPro
         <Topbar
           title={title}
           header={header}
+          showBack={showBack}
           onOpenNotifications={() => setNotifOpen(true)}
           onOpenMessages={() => setMsgOpen(true)}
           onOpenStreak={() => setStreakOpen(true)}
