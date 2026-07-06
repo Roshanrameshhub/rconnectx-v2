@@ -50,7 +50,9 @@ def main() -> None:
         print("backend/.env not found")
 
     print("\n=== 4. Pydantic Settings (app/config/settings.py) ===")
-    print(f"env_file config: {Settings.model_config.get('env_file')!r} (relative to cwd)")
+    backend_root = Path(__file__).resolve().parents[1]
+    configured_env = backend_root / ".env"
+    print(f"env_file config: {configured_env!s} (absolute, not cwd-relative)")
     print(f"code default host: {host_of(DEFAULT_URL)}")
 
     settings = get_settings()
@@ -59,8 +61,8 @@ def main() -> None:
 
     print("\n=== 5. Resolution order (pydantic-settings) ===")
     print("1. OS environment variable DATABASE_URL (if set)")
-    print("2. .env file (path relative to cwd, not settings.py)")
-    print("3. Field default in settings.py line 21")
+    print("2. backend/.env (absolute path via settings.py)")
+    print("3. Field default in settings.py line 23")
 
 
 if __name__ == "__main__":

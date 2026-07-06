@@ -16,7 +16,17 @@ from app.models.news_bookmark import NewsBookmark
 from app.models.news_interaction import NewsLike, NewsComment
 from app.models.workspace import FileAttachment, Milestone, Task, TaskPriority, TaskStatus, Workspace
 from app.models.meeting import Meeting
-from app.models.school import School, Classroom, Homework, HomeworkView, ClassroomMember
+from app.models.school import (
+    School,
+    Classroom,
+    Homework,
+    HomeworkView,
+    ClassroomMember,
+    TeacherMembership,
+    ClassroomAnnouncement,
+    ClassroomAssignment,
+    ClassroomAttendance,
+)
 from app.models.platform import PlatformRole
 from app.models.admin_console import (
     AdminAnnouncement,

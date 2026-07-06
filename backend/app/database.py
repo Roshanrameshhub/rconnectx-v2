@@ -667,6 +667,187 @@ async def _apply_schema_patches(conn) -> None:
     await conn.execute(
         text("CREATE INDEX IF NOT EXISTS ix_classroom_members_student_id ON classroom_members (student_id)")
     )
+    await conn.execute(text("ALTER TABLE schools ADD COLUMN IF NOT EXISTS created_by UUID REFERENCES users(id)"))
+    await conn.execute(text("UPDATE schools SET created_by = admin_id WHERE created_by IS NULL"))
+    await conn.execute(text("ALTER TABLE homework ADD COLUMN IF NOT EXISTS school_id UUID REFERENCES schools(id)"))
+    await conn.execute(text("ALTER TABLE homework ADD COLUMN IF NOT EXISTS created_by UUID REFERENCES users(id)"))
+    await conn.execute(
+        text(
+            "UPDATE homework h SET school_id = c.school_id, created_by = COALESCE(h.created_by, h.teacher_id) "
+            "FROM classrooms c WHERE h.classroom_id = c.id AND h.school_id IS NULL"
+        )
+    )
+    await conn.execute(
+        text(
+            "CREATE TABLE IF NOT EXISTS teacher_memberships ("
+            "id UUID PRIMARY KEY, "
+            "school_id UUID NOT NULL REFERENCES schools(id) ON DELETE CASCADE, "
+            "user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE, "
+            "status VARCHAR NOT NULL DEFAULT 'requested', "
+            "joined_at TIMESTAMPTZ, "
+            "approved_by UUID REFERENCES users(id), "
+            "created_at TIMESTAMPTZ NOT NULL DEFAULT now(), "
+            "CONSTRAINT uq_teacher_membership_school_user UNIQUE (school_id, user_id)"
+            ")"
+        )
+    )
+    await conn.execute(
+        text(
+            "INSERT INTO teacher_memberships (id, school_id, user_id, status, joined_at, approved_by, created_at) "
+            "SELECT gen_random_uuid(), c.school_id, c.teacher_id, 'approved', COALESCE(c.created_at, now()), s.admin_id, now() "
+            "FROM classrooms c JOIN schools s ON s.id = c.school_id "
+            "ON CONFLICT ON CONSTRAINT uq_teacher_membership_school_user DO NOTHING"
+        )
+    )
+    await conn.execute(
+        text(
+            "CREATE TABLE IF NOT EXISTS classroom_announcements ("
+            "id UUID PRIMARY KEY, "
+            "classroom_id UUID NOT NULL REFERENCES classrooms(id) ON DELETE CASCADE, "
+            "school_id UUID NOT NULL REFERENCES schools(id), "
+            "teacher_id UUID NOT NULL REFERENCES users(id), "
+            "created_by UUID NOT NULL REFERENCES users(id), "
+            "title VARCHAR NOT NULL, "
+            "content TEXT DEFAULT '', "
+            "created_at TIMESTAMPTZ DEFAULT now()"
+            ")"
+        )
+    )
+    await conn.execute(
+        text(
+            "CREATE TABLE IF NOT EXISTS classroom_assignments ("
+            "id UUID PRIMARY KEY, "
+            "classroom_id UUID NOT NULL REFERENCES classrooms(id) ON DELETE CASCADE, "
+            "school_id UUID NOT NULL REFERENCES schools(id), "
+            "teacher_id UUID NOT NULL REFERENCES users(id), "
+            "created_by UUID NOT NULL REFERENCES users(id), "
+            "title VARCHAR NOT NULL, "
+            "description TEXT DEFAULT '', "
+            "due_date TIMESTAMPTZ, "
+            "created_at TIMESTAMPTZ DEFAULT now()"
+            ")"
+        )
+    )
+    await conn.execute(
+        text(
+            "CREATE TABLE IF NOT EXISTS classroom_attendance ("
+            "id UUID PRIMARY KEY, "
+            "classroom_id UUID NOT NULL REFERENCES classrooms(id) ON DELETE CASCADE, "
+            "school_id UUID NOT NULL REFERENCES schools(id), "
+            "teacher_id UUID NOT NULL REFERENCES users(id), "
+            "created_by UUID NOT NULL REFERENCES users(id), "
+            "session_date TIMESTAMPTZ NOT NULL, "
+            "notes TEXT DEFAULT '', "
+            "present_student_ids JSONB DEFAULT '[]'::jsonb, "
+            "created_at TIMESTAMPTZ DEFAULT now()"
+            ")"
+        )
+    )
+    await _patch_school_erp_schema(conn)
+
+
+async def _patch_school_erp_schema(conn) -> None:
+    """Runtime patches for School ERP tables/columns (additive, idempotent)."""
+    for table in ("schools", "teacher_memberships", "classrooms", "homework", "classroom_announcements", "classroom_assignments"):
+        await conn.execute(text(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT true"))
+        await conn.execute(text(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ"))
+
+    await conn.execute(text("ALTER TABLE classrooms ADD COLUMN IF NOT EXISTS status VARCHAR NOT NULL DEFAULT 'ACTIVE'"))
+    await conn.execute(text("ALTER TABLE classrooms ADD COLUMN IF NOT EXISTS academic_year_id UUID"))
+
+    await conn.execute(
+        text(
+            "CREATE TABLE IF NOT EXISTS academic_years ("
+            "id UUID PRIMARY KEY, school_id UUID NOT NULL REFERENCES schools(id), "
+            "name VARCHAR NOT NULL, is_current BOOLEAN NOT NULL DEFAULT false, "
+            "is_archived BOOLEAN NOT NULL DEFAULT false, is_active BOOLEAN NOT NULL DEFAULT true, "
+            "deleted_at TIMESTAMPTZ, created_at TIMESTAMPTZ DEFAULT now(), "
+            "CONSTRAINT uq_academic_year_school_name UNIQUE (school_id, name))"
+        )
+    )
+    await conn.execute(
+        text(
+            "CREATE TABLE IF NOT EXISTS subjects ("
+            "id UUID PRIMARY KEY, school_id UUID NOT NULL REFERENCES schools(id), "
+            "name VARCHAR NOT NULL, code VARCHAR NOT NULL, is_active BOOLEAN NOT NULL DEFAULT true, "
+            "deleted_at TIMESTAMPTZ, created_at TIMESTAMPTZ DEFAULT now(), "
+            "CONSTRAINT uq_subject_school_code UNIQUE (school_id, code))"
+        )
+    )
+    await conn.execute(
+        text(
+            "CREATE TABLE IF NOT EXISTS classroom_subjects ("
+            "classroom_id UUID NOT NULL REFERENCES classrooms(id) ON DELETE CASCADE, "
+            "subject_id UUID NOT NULL REFERENCES subjects(id) ON DELETE CASCADE, "
+            "PRIMARY KEY (classroom_id, subject_id))"
+        )
+    )
+    await conn.execute(
+        text(
+            "CREATE TABLE IF NOT EXISTS institution_roles ("
+            "id UUID PRIMARY KEY, school_id UUID NOT NULL REFERENCES schools(id), "
+            "user_id UUID NOT NULL REFERENCES users(id), role VARCHAR NOT NULL DEFAULT 'OWNER', "
+            "is_active BOOLEAN NOT NULL DEFAULT true, deleted_at TIMESTAMPTZ, "
+            "created_at TIMESTAMPTZ DEFAULT now(), "
+            "CONSTRAINT uq_institution_role_school_user UNIQUE (school_id, user_id))"
+        )
+    )
+    await conn.execute(
+        text(
+            "INSERT INTO institution_roles (id, school_id, user_id, role, is_active, created_at) "
+            "SELECT gen_random_uuid(), s.id, s.admin_id, 'OWNER', true, COALESCE(s.created_at, now()) "
+            "FROM schools s WHERE s.admin_id IS NOT NULL "
+            "ON CONFLICT ON CONSTRAINT uq_institution_role_school_user DO NOTHING"
+        )
+    )
+    await conn.execute(
+        text(
+            "INSERT INTO academic_years (id, school_id, name, is_current, is_archived, is_active, created_at) "
+            "SELECT gen_random_uuid(), s.id, "
+            "to_char(COALESCE(s.created_at, now()), 'YYYY') || '-' || to_char(COALESCE(s.created_at, now()) + interval '1 year', 'YY'), "
+            "true, false, true, now() FROM schools s "
+            "WHERE NOT EXISTS (SELECT 1 FROM academic_years ay WHERE ay.school_id = s.id)"
+        )
+    )
+    await conn.execute(
+        text(
+            "UPDATE classrooms c SET academic_year_id = ay.id "
+            "FROM academic_years ay WHERE ay.school_id = c.school_id AND ay.is_current = true "
+            "AND c.academic_year_id IS NULL"
+        )
+    )
+    for table in ("homework", "classroom_announcements", "classroom_assignments", "classroom_attendance"):
+        await conn.execute(text(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS subject_id UUID REFERENCES subjects(id)"))
+
+    await conn.execute(
+        text(
+            "CREATE TABLE IF NOT EXISTS classroom_transfer_logs ("
+            "id UUID PRIMARY KEY, classroom_id UUID NOT NULL REFERENCES classrooms(id), "
+            "school_id UUID NOT NULL REFERENCES schools(id), "
+            "from_teacher_id UUID NOT NULL REFERENCES users(id), "
+            "to_teacher_id UUID NOT NULL REFERENCES users(id), "
+            "transferred_by UUID NOT NULL REFERENCES users(id), "
+            "created_at TIMESTAMPTZ DEFAULT now())"
+        )
+    )
+    await conn.execute(
+        text(
+            "CREATE TABLE IF NOT EXISTS school_audit_logs ("
+            "id UUID PRIMARY KEY, school_id UUID NOT NULL REFERENCES schools(id), "
+            "user_id UUID NOT NULL REFERENCES users(id), action VARCHAR NOT NULL, "
+            "entity VARCHAR NOT NULL, entity_id VARCHAR, metadata JSONB DEFAULT '{}'::jsonb, "
+            "created_at TIMESTAMPTZ DEFAULT now())"
+        )
+    )
+    await conn.execute(
+        text(
+            "CREATE TABLE IF NOT EXISTS school_notifications ("
+            "id UUID PRIMARY KEY, user_id UUID NOT NULL REFERENCES users(id), "
+            "school_id UUID NOT NULL REFERENCES schools(id), notification_type VARCHAR NOT NULL, "
+            "title VARCHAR NOT NULL, message TEXT DEFAULT '', metadata JSONB DEFAULT '{}'::jsonb, "
+            "is_read BOOLEAN NOT NULL DEFAULT false, created_at TIMESTAMPTZ DEFAULT now())"
+        )
+    )
 
 
 async def init_db() -> None:

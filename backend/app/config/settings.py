@@ -1,8 +1,11 @@
 from functools import lru_cache
+from pathlib import Path
 from typing import List
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_BACKEND_ROOT = Path(__file__).resolve().parents[2]
 
 _DEFAULT_CORS_ORIGINS = [
     "https://www.rconnectx.com",
@@ -67,7 +70,7 @@ class Settings(BaseSettings):
     VAPID_CLAIMS_EMAIL: str = "mailto:admin@rconnectx.com"
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=str(_BACKEND_ROOT / ".env"),
         env_file_encoding="utf-8",
         case_sensitive=True,
         extra="ignore",
