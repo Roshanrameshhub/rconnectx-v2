@@ -1,6 +1,8 @@
 from typing import Annotated, Optional
 from uuid import UUID
 
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -38,8 +40,31 @@ from app.services.storage_service import storage_service
 from app.utils.user_mapper import to_user_public
 
 router = APIRouter(prefix="/posts", tags=["Posts"])
+logger = logging.getLogger(__name__)
 
 LEGACY_CATEGORY_FILTERS = frozenset({"following", "startups", "ecosystem", "ai", "hiring", "funding"})
+
+
+def _user_role_value(user: User) -> str:
+    return user.role.value if hasattr(user.role, "value") else str(user.role)
+
+
+def _log_post_create_auth(user: User, post_type: str, *, allowed: bool, reason: str) -> None:
+    logger.warning(
+        "[POST_CREATE_AUTH] user_id=%s email=%s role=%s platform_role=%s "
+        "is_verified=%s is_email_verified=%s is_suspended=%s is_banned=%s post_type=%s allowed=%s reason=%s",
+        user.id,
+        user.email,
+        _user_role_value(user),
+        user.platform_role,
+        user.is_verified,
+        user.is_email_verified,
+        user.is_suspended,
+        user.is_banned,
+        post_type,
+        allowed,
+        reason,
+    )
 
 
 def _build_poll_response(
@@ -394,11 +419,24 @@ async def get_post(
 @router.post("", response_model=dict, status_code=status.HTTP_201_CREATED)
 async def create_post(body: PostCreate, current_user: CurrentUser, db: AsyncSession = Depends(get_db)):
     post_type = body.post_type or "text"
+    role_val = _user_role_value(current_user)
     if not can_create_ecosystem_post(current_user.role, post_type):
+        _log_post_create_auth(
+            current_user,
+            post_type,
+            allowed=False,
+            reason="role_not_permitted_for_post_type",
+        )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Your role cannot create this type of ecosystem post",
+            detail=(
+                f"Your account role ({role_val}) cannot create '{post_type}' posts. "
+                "Startup updates, funding, product launches, hiring, events, and opportunities "
+                "require a founder, executive, investor, or developer account. "
+                "Text, poll, and image posts are available to all users."
+            ),
         )
+    _log_post_create_auth(current_user, post_type, allowed=True, reason="authorized")
 
     opportunity_data = None
     if post_type == "opportunity":

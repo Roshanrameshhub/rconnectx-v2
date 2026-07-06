@@ -1,6 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
+import logging
 from datetime import datetime, timezone
 
 from fastapi import Depends, HTTPException, status
@@ -14,6 +15,7 @@ from app.models.platform import PlatformRole
 from app.models.user import User
 
 security = HTTPBearer(auto_error=False)
+logger = logging.getLogger(__name__)
 
 
 SUSPENSION_MESSAGE = "Your account has been suspended. Please contact support."
@@ -40,6 +42,13 @@ async def get_current_user(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
 
     if user.is_banned or user.is_suspended:
+        logger.warning(
+            "[AUTH_403] user_id=%s email=%s is_suspended=%s is_banned=%s reason=account_suspended",
+            user.id,
+            user.email,
+            user.is_suspended,
+            user.is_banned,
+        )
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=SUSPENSION_MESSAGE)
 
     user.last_active_at = datetime.now(timezone.utc)

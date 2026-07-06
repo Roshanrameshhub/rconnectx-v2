@@ -81,8 +81,11 @@ export function CreatePostModal({ open, onOpenChange, onPosted }: CreatePostModa
       onOpenChange(false)
       onPosted()
       toast.success('Post published')
-    } catch {
-      toast.error('Could not publish post')
+    } catch (err: unknown) {
+      const detail =
+        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
+        'Could not publish post'
+      toast.error(typeof detail === 'string' ? detail : 'Could not publish post')
     } finally {
       setSubmitting(false)
     }

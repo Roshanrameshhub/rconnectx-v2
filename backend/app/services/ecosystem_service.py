@@ -31,10 +31,22 @@ ECOSYSTEM_POST_TYPES = {
     PostType.hiring,
     PostType.event,
 }
+
+# Any authenticated user may create these on the main feed.
 GENERAL_FEED_POST_TYPES = {
     PostType.text,
-    PostType.image,
     PostType.poll,
+    PostType.image,
+}
+
+# Ecosystem / professional post types restricted to ECOSYSTEM_CREATOR_ROLES.
+ROLE_RESTRICTED_POST_TYPES = {
+    PostType.startup_update,
+    PostType.funding,
+    PostType.product_launch,
+    PostType.opportunity,
+    PostType.hiring,
+    PostType.event,
 }
 
 OPPORTUNITY_SUBTYPES = {
@@ -73,11 +85,11 @@ def can_create_ecosystem_post(role: str | UserRole, post_type: str) -> bool:
         return True
 
     # Opportunity posts are restricted
-    if post_type == PostType.opportunity.value:
+    if post_type == PostType.opportunity.value or post_type == "opportunity":
         return role_val in {r.value for r in OPPORTUNITY_CREATOR_ROLES}
 
     # Ecosystem/business posts are restricted
-    if post_type in {t.value for t in ECOSYSTEM_POST_TYPES}:
+    if post_type in {t.value for t in ROLE_RESTRICTED_POST_TYPES}:
         return role_val in {r.value for r in ECOSYSTEM_CREATOR_ROLES}
 
     return True
