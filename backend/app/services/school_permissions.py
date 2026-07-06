@@ -123,7 +123,21 @@ async def is_student(db: AsyncSession, user_id: UUID) -> bool:
     return result.scalar_one_or_none() is not None
 
 
+def is_institution_verified(school: School) -> bool:
+    return (school.verification_status or "").lower() in ("approved", "verified")
+
+
+async def require_institution_verified(school: School) -> None:
+    if not is_institution_verified(school):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Institution verification is pending. Super Admin must approve your institution first.",
+        )
+
+
 async def can_create_classroom(db: AsyncSession, school: School, user: User) -> bool:
+    if not is_institution_verified(school):
+        return False
     if await can_manage_institution(db, school.id, user.id):
         return True
     return await is_approved_teacher(db, school.id, user.id)

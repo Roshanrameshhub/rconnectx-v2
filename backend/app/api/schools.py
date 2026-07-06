@@ -20,7 +20,7 @@ from app.models.school import (
     TeacherMembership,
     ClassroomAnnouncement,
     ClassroomAssignment,
-    ClassroomAttendance,
+    HomeworkSubmission,
     AcademicYear,
     InstitutionRole,
     ROLE_OWNER,
@@ -31,7 +31,6 @@ from app.dependencies.auth import get_current_user
 from app.services.school_audit import (
     ACTION_ANNOUNCEMENT_POSTED,
     ACTION_ASSIGNMENT_CREATED,
-    ACTION_ATTENDANCE_PUBLISHED,
     ACTION_CLASSROOM_CREATED,
     ACTION_HOMEWORK_CREATED,
     ACTION_TEACHER_APPROVED,
@@ -42,7 +41,6 @@ from app.services.school_audit import (
 from app.services.school_notifications import (
     TYPE_ANNOUNCEMENT_CREATED,
     TYPE_ASSIGNMENT_CREATED,
-    TYPE_ATTENDANCE_PUBLISHED,
     TYPE_HOMEWORK_POSTED,
     TYPE_TEACHER_APPROVED,
     TYPE_TEACHER_REJECTED,
@@ -70,6 +68,8 @@ from app.services.school_permissions import (
     require_school_admin,
     require_approved_teacher_or_admin,
     require_operational_classroom,
+    require_institution_verified,
+    is_institution_verified,
 )
 
 router = APIRouter(prefix="/schools", tags=["schools"])
@@ -376,7 +376,38 @@ async def get_student_homework(
         .where(Homework.classroom_id.in_(classroom_ids), homework_active())
         .order_by(Homework.created_at.desc())
     )
-    return {"homework": [_serialize_homework(h) for h in hw_result.scalars().all()]}
+    homework_list = hw_result.scalars().all()
+    hw_ids = [h.id for h in homework_list]
+    subs_map: dict = {}
+    if hw_ids:
+        subs = (
+            await db.execute(
+                select(HomeworkSubmission).where(
+                    HomeworkSubmission.homework_id.in_(hw_ids),
+                    HomeworkSubmission.student_id == current_user.id,
+                )
+            )
+        ).scalars().all()
+        subs_map = {s.homework_id: s for s in subs}
+
+    def _hw_with_submission(h: Homework) -> dict:
+        payload = _serialize_homework(h)
+        sub = subs_map.get(h.id)
+        if sub:
+            payload["submission"] = {
+                "id": str(sub.id),
+                "status": sub.status,
+                "marks": sub.marks,
+                "max_marks": sub.max_marks,
+                "feedback": sub.feedback,
+                "submitted_at": sub.submitted_at.isoformat() if sub.submitted_at else None,
+                "graded_at": sub.graded_at.isoformat() if sub.graded_at else None,
+            }
+        else:
+            payload["submission"] = None
+        return payload
+
+    return {"homework": [_hw_with_submission(h) for h in homework_list]}
 
 
 @router.post("/create")
@@ -794,6 +825,11 @@ async def create_classroom(
         raise HTTPException(status_code=404, detail="School not found")
     
     if not await can_create_classroom(db, school, current_user):
+        if not is_institution_verified(school):
+            raise HTTPException(
+                status_code=403,
+                detail="Institution verification is pending. Super Admin must approve your institution first.",
+            )
         raise HTTPException(
             status_code=403,
             detail="Request teacher approval before creating classrooms in this institution",
@@ -933,6 +969,10 @@ async def create_homework(
 
     if not classroom:
         raise HTTPException(status_code=404, detail="Classroom not found")
+
+    school = await db.get(School, classroom.school_id)
+    if school:
+        await require_institution_verified(school)
 
     await require_classroom_manager(db, classroom, current_user)
     await require_operational_classroom(classroom)
@@ -1220,6 +1260,9 @@ async def create_announcement(
     current_user: User = Depends(get_current_user),
 ):
     classroom = await _get_classroom_or_404(db, classroom_id)
+    school = await db.get(School, classroom.school_id)
+    if school:
+        await require_institution_verified(school)
     await require_classroom_manager(db, classroom, current_user)
     await require_operational_classroom(classroom)
     title = (data.get("title") or "").strip()
@@ -1297,6 +1340,9 @@ async def create_assignment(
     current_user: User = Depends(get_current_user),
 ):
     classroom = await _get_classroom_or_404(db, classroom_id)
+    school = await db.get(School, classroom.school_id)
+    if school:
+        await require_institution_verified(school)
     await require_classroom_manager(db, classroom, current_user)
     await require_operational_classroom(classroom)
     title = (data.get("title") or "").strip()
@@ -1338,81 +1384,3 @@ async def create_assignment(
     await db.commit()
     await db.refresh(item)
     return {"message": "Assignment created", "id": str(item.id)}
-
-
-@router.get("/classrooms/{classroom_id}/attendance")
-async def list_attendance(
-    classroom_id: str,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    classroom = await _get_classroom_or_404(db, classroom_id)
-    result = await db.execute(
-        select(ClassroomAttendance)
-        .where(ClassroomAttendance.classroom_id == classroom.id)
-        .order_by(ClassroomAttendance.session_date.desc())
-    )
-    return {
-        "attendance": [
-            {
-                "id": str(a.id),
-                "session_date": a.session_date.isoformat() if a.session_date else None,
-                "notes": a.notes,
-                "present_student_ids": a.present_student_ids or [],
-                "created_at": a.created_at.isoformat() if a.created_at else None,
-            }
-            for a in result.scalars().all()
-        ]
-    }
-
-
-@router.post("/classrooms/{classroom_id}/attendance")
-async def create_attendance(
-    classroom_id: str,
-    data: dict,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    classroom = await _get_classroom_or_404(db, classroom_id)
-    await require_classroom_manager(db, classroom, current_user)
-    session_date = _parse_due_date(data.get("session_date"))
-    if not session_date:
-        raise HTTPException(status_code=400, detail="session_date is required")
-    item = ClassroomAttendance(
-        id=uuid.uuid4(),
-        classroom_id=classroom.id,
-        school_id=classroom.school_id,
-        teacher_id=classroom.teacher_id,
-        created_by=current_user.id,
-        session_date=session_date,
-        notes=(data.get("notes") or "").strip(),
-        present_student_ids=data.get("present_student_ids") or [],
-        created_at=datetime.utcnow(),
-    )
-    db.add(item)
-    await log_school_audit(
-        db,
-        school_id=classroom.school_id,
-        user_id=current_user.id,
-        action=ACTION_ATTENDANCE_PUBLISHED,
-        entity="attendance",
-        entity_id=item.id,
-        metadata={"session_date": session_date.isoformat()},
-    )
-    present_ids = data.get("present_student_ids") or []
-    for student_id in present_ids:
-        try:
-            sid = _parse_uuid(student_id, "student_id")
-        except HTTPException:
-            continue
-        await notify_user(
-            db,
-            user_id=sid,
-            school_id=classroom.school_id,
-            notification_type=TYPE_ATTENDANCE_PUBLISHED,
-            title="Attendance published",
-            message=f"Attendance recorded for {session_date.date().isoformat()}",
-        )
-    await db.commit()
-    await db.refresh(item)
-    return {"message": "Attendance recorded", "id": str(item.id)}

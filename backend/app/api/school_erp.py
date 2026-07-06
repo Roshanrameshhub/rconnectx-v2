@@ -20,7 +20,8 @@ from app.models.school import (
     Classroom,
     ClassroomAnnouncement,
     ClassroomAssignment,
-    ClassroomAttendance,
+    HomeworkSubmission,
+    AssignmentSubmission,
     ClassroomMember,
     ClassroomTransferLog,
     Homework,
@@ -700,12 +701,26 @@ async def institution_analytics(
             .where(Classroom.school_id == school_uuid, classroom_active())
         )
     ).scalar() or 0
-    attendance_today = (
+    submissions_pending = (
         await db.execute(
             select(func.count())
-            .select_from(ClassroomAttendance)
-            .join(Classroom, Classroom.id == ClassroomAttendance.classroom_id)
-            .where(Classroom.school_id == school_uuid, ClassroomAttendance.session_date >= today_start)
+            .select_from(HomeworkSubmission)
+            .join(Homework, Homework.id == HomeworkSubmission.homework_id)
+            .where(
+                Homework.school_id == school_uuid,
+                HomeworkSubmission.status == "submitted",
+            )
+        )
+    ).scalar() or 0
+    assignment_submissions_pending = (
+        await db.execute(
+            select(func.count())
+            .select_from(AssignmentSubmission)
+            .join(ClassroomAssignment, ClassroomAssignment.id == AssignmentSubmission.assignment_id)
+            .where(
+                ClassroomAssignment.school_id == school_uuid,
+                AssignmentSubmission.status == "submitted",
+            )
         )
     ).scalar() or 0
     homework_today = (
@@ -732,7 +747,8 @@ async def institution_analytics(
         "pending_requests": pending,
         "total_students": students,
         "total_classrooms": classrooms,
-        "attendance_today": attendance_today,
+        "submissions_pending": submissions_pending,
+        "assignment_submissions_pending": assignment_submissions_pending,
         "homework_created_today": homework_today,
         "assignments_pending": pending_assignments,
     }
@@ -773,17 +789,45 @@ async def teacher_analytics(
                 )
             )
         ).scalar() or 0
-    attendance_rate = 0.0
+    pending_grading = 0
     if classroom_ids:
-        sessions = (
+        hw_ids = (
             await db.execute(
-                select(ClassroomAttendance).where(ClassroomAttendance.classroom_id.in_(classroom_ids))
+                select(Homework.id).where(Homework.classroom_id.in_(classroom_ids), homework_active())
             )
         ).scalars().all()
-        if sessions:
-            total_slots = sum(len(s.present_student_ids or []) for s in sessions)
-            max_slots = sum(students for _ in sessions) if students else 1
-            attendance_rate = round((total_slots / max(max_slots, 1)) * 100, 1)
+        a_ids = (
+            await db.execute(
+                select(ClassroomAssignment.id).where(
+                    ClassroomAssignment.classroom_id.in_(classroom_ids), assignment_active()
+                )
+            )
+        ).scalars().all()
+        hw_pending = 0
+        a_pending = 0
+        if hw_ids:
+            hw_pending = (
+                await db.execute(
+                    select(func.count())
+                    .select_from(HomeworkSubmission)
+                    .where(
+                        HomeworkSubmission.homework_id.in_(hw_ids),
+                        HomeworkSubmission.status == "submitted",
+                    )
+                )
+            ).scalar() or 0
+        if a_ids:
+            a_pending = (
+                await db.execute(
+                    select(func.count())
+                    .select_from(AssignmentSubmission)
+                    .where(
+                        AssignmentSubmission.assignment_id.in_(a_ids),
+                        AssignmentSubmission.status == "submitted",
+                    )
+                )
+            ).scalar() or 0
+        pending_grading = hw_pending + a_pending
 
     recent_activity = []
     if classrooms:
@@ -794,7 +838,7 @@ async def teacher_analytics(
         "my_classrooms": len(classrooms),
         "my_students": students,
         "homework_pending": homework_pending,
-        "attendance_rate": attendance_rate,
+        "pending_grading": pending_grading,
         "recent_activity": recent_activity,
     }
 
@@ -843,16 +887,67 @@ async def student_analytics(
             )
         ).scalar() or 0
 
-    attendance_pct = 0.0
+    pending_submissions = 0
+    graded_submissions = 0
     if classroom_ids:
-        sessions = (
+        hw_ids = (
             await db.execute(
-                select(ClassroomAttendance).where(ClassroomAttendance.classroom_id.in_(classroom_ids))
+                select(Homework.id).where(Homework.classroom_id.in_(classroom_ids), homework_active())
             )
         ).scalars().all()
-        uid = str(current_user.id)
-        present = sum(1 for s in sessions if uid in [str(x) for x in (s.present_student_ids or [])])
-        attendance_pct = round((present / len(sessions)) * 100, 1) if sessions else 0.0
+        a_ids = (
+            await db.execute(
+                select(ClassroomAssignment.id).where(
+                    ClassroomAssignment.classroom_id.in_(classroom_ids), assignment_active()
+                )
+            )
+        ).scalars().all()
+        if hw_ids:
+            pending_submissions += (
+                await db.execute(
+                    select(func.count())
+                    .select_from(HomeworkSubmission)
+                    .where(
+                        HomeworkSubmission.homework_id.in_(hw_ids),
+                        HomeworkSubmission.student_id == current_user.id,
+                        HomeworkSubmission.status == "submitted",
+                    )
+                )
+            ).scalar() or 0
+            graded_submissions += (
+                await db.execute(
+                    select(func.count())
+                    .select_from(HomeworkSubmission)
+                    .where(
+                        HomeworkSubmission.homework_id.in_(hw_ids),
+                        HomeworkSubmission.student_id == current_user.id,
+                        HomeworkSubmission.status == "graded",
+                    )
+                )
+            ).scalar() or 0
+        if a_ids:
+            pending_submissions += (
+                await db.execute(
+                    select(func.count())
+                    .select_from(AssignmentSubmission)
+                    .where(
+                        AssignmentSubmission.assignment_id.in_(a_ids),
+                        AssignmentSubmission.student_id == current_user.id,
+                        AssignmentSubmission.status == "submitted",
+                    )
+                )
+            ).scalar() or 0
+            graded_submissions += (
+                await db.execute(
+                    select(func.count())
+                    .select_from(AssignmentSubmission)
+                    .where(
+                        AssignmentSubmission.assignment_id.in_(a_ids),
+                        AssignmentSubmission.student_id == current_user.id,
+                        AssignmentSubmission.status == "graded",
+                    )
+                )
+            ).scalar() or 0
 
     announcements = []
     if classroom_ids:
@@ -870,7 +965,8 @@ async def student_analytics(
     return {
         "homework_today": homework_today,
         "upcoming_assignments": upcoming_assignments,
-        "attendance_percentage": attendance_pct,
+        "pending_submissions": pending_submissions,
+        "graded_submissions": graded_submissions,
         "recent_announcements": announcements,
     }
 

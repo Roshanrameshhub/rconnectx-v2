@@ -215,6 +215,7 @@ class Homework(Base):
     creator = relationship("User", foreign_keys=[created_by])
     subject = relationship("Subject")
     views = relationship("HomeworkView", back_populates="homework")
+    submissions = relationship("HomeworkSubmission", back_populates="homework", cascade="all, delete-orphan")
 
 
 class HomeworkView(Base):
@@ -267,6 +268,51 @@ class ClassroomAssignment(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
     classroom = relationship("Classroom", back_populates="assignments")
+    submissions = relationship("AssignmentSubmission", back_populates="assignment", cascade="all, delete-orphan")
+
+
+class HomeworkSubmission(Base):
+    __tablename__ = "homework_submissions"
+    __table_args__ = (UniqueConstraint("homework_id", "student_id", name="uq_homework_submission"),)
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    homework_id = Column(UUID(as_uuid=True), ForeignKey("homework.id"), nullable=False)
+    student_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    content = Column(Text, default="")
+    attachments = Column(JSON, default=list)
+    status = Column(String, default="submitted", nullable=False)  # submitted | graded
+    marks = Column(Integer, nullable=True)
+    max_marks = Column(Integer, nullable=True)
+    feedback = Column(Text, nullable=True)
+    submitted_at = Column(DateTime, default=datetime.utcnow)
+    graded_at = Column(DateTime, nullable=True)
+    graded_by = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+
+    homework = relationship("Homework", back_populates="submissions")
+    student = relationship("User", foreign_keys=[student_id])
+    grader = relationship("User", foreign_keys=[graded_by])
+
+
+class AssignmentSubmission(Base):
+    __tablename__ = "assignment_submissions"
+    __table_args__ = (UniqueConstraint("assignment_id", "student_id", name="uq_assignment_submission"),)
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    assignment_id = Column(UUID(as_uuid=True), ForeignKey("classroom_assignments.id"), nullable=False)
+    student_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    content = Column(Text, default="")
+    attachments = Column(JSON, default=list)
+    status = Column(String, default="submitted", nullable=False)  # submitted | graded
+    marks = Column(Integer, nullable=True)
+    max_marks = Column(Integer, nullable=True)
+    feedback = Column(Text, nullable=True)
+    submitted_at = Column(DateTime, default=datetime.utcnow)
+    graded_at = Column(DateTime, nullable=True)
+    graded_by = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+
+    assignment = relationship("ClassroomAssignment", back_populates="submissions")
+    student = relationship("User", foreign_keys=[student_id])
+    grader = relationship("User", foreign_keys=[graded_by])
 
 
 class ClassroomAttendance(Base):

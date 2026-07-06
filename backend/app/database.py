@@ -186,6 +186,7 @@ async def _apply_schema_patches(conn) -> None:
                 "IF EXISTS (SELECT 1 FROM pg_type WHERE typname = 'userrole') THEN "
                 "  ALTER TYPE userrole ADD VALUE IF NOT EXISTS 'executive';"
                 "  ALTER TYPE userrole ADD VALUE IF NOT EXISTS 'investor';"
+                "  ALTER TYPE userrole ADD VALUE IF NOT EXISTS 'institution';"
                 "END IF; "
                 "END $$;"
             )
@@ -863,6 +864,30 @@ async def _patch_school_erp_schema(conn) -> None:
             "school_id UUID NOT NULL REFERENCES schools(id), notification_type VARCHAR NOT NULL, "
             "title VARCHAR NOT NULL, message TEXT DEFAULT '', metadata JSONB DEFAULT '{}'::jsonb, "
             "is_read BOOLEAN NOT NULL DEFAULT false, created_at TIMESTAMPTZ DEFAULT now())"
+        )
+    )
+    await conn.execute(
+        text(
+            "CREATE TABLE IF NOT EXISTS homework_submissions ("
+            "id UUID PRIMARY KEY, homework_id UUID NOT NULL REFERENCES homework(id) ON DELETE CASCADE, "
+            "student_id UUID NOT NULL REFERENCES users(id), content TEXT DEFAULT '', "
+            "attachments JSONB DEFAULT '[]'::jsonb, status VARCHAR NOT NULL DEFAULT 'submitted', "
+            "marks INTEGER, max_marks INTEGER, feedback TEXT, "
+            "submitted_at TIMESTAMPTZ DEFAULT now(), graded_at TIMESTAMPTZ, "
+            "graded_by UUID REFERENCES users(id), "
+            "CONSTRAINT uq_homework_submission UNIQUE (homework_id, student_id))"
+        )
+    )
+    await conn.execute(
+        text(
+            "CREATE TABLE IF NOT EXISTS assignment_submissions ("
+            "id UUID PRIMARY KEY, assignment_id UUID NOT NULL REFERENCES classroom_assignments(id) ON DELETE CASCADE, "
+            "student_id UUID NOT NULL REFERENCES users(id), content TEXT DEFAULT '', "
+            "attachments JSONB DEFAULT '[]'::jsonb, status VARCHAR NOT NULL DEFAULT 'submitted', "
+            "marks INTEGER, max_marks INTEGER, feedback TEXT, "
+            "submitted_at TIMESTAMPTZ DEFAULT now(), graded_at TIMESTAMPTZ, "
+            "graded_by UUID REFERENCES users(id), "
+            "CONSTRAINT uq_assignment_submission UNIQUE (assignment_id, student_id))"
         )
     )
 

@@ -26,6 +26,8 @@ from app.models.school import (
     ClassroomAnnouncement,
     ClassroomAssignment,
     ClassroomAttendance,
+    HomeworkSubmission,
+    AssignmentSubmission,
     InstitutionRole,
     AcademicYear,
     Subject,
