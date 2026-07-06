@@ -15,6 +15,11 @@ export const DOCUMENT_TYPE_LABELS: Record<string, string> = {
   fund_registration_document: 'Fund Registration Document',
   business_registration_certificate: 'Business Registration Certificate',
   other_investor_verification_document: 'Other Investor Verification Document',
+  school_registration_certificate: 'School / Institution Registration Certificate',
+  accreditation_document: 'Accreditation Document',
+  government_recognition_letter: 'Government Recognition Letter',
+  board_affiliation_certificate: 'Board Affiliation Certificate',
+  other_institution_verification_document: 'Other Institution Verification Document',
 }
 
 export const FOUNDER_DOCUMENT_OPTIONS = [
@@ -37,6 +42,14 @@ export const INVESTOR_DOCUMENT_OPTIONS = [
   { value: 'other_investor_verification_document', label: 'Other Investor Verification Document' },
 ] as const
 
+export const INSTITUTION_DOCUMENT_OPTIONS = [
+  { value: 'school_registration_certificate', label: 'School / Institution Registration Certificate' },
+  { value: 'accreditation_document', label: 'Accreditation Document' },
+  { value: 'government_recognition_letter', label: 'Government Recognition Letter' },
+  { value: 'board_affiliation_certificate', label: 'Board Affiliation Certificate' },
+  { value: 'other_institution_verification_document', label: 'Other Institution Verification Document' },
+] as const
+
 export const LEGACY_DOCUMENT_OPTIONS = [
   { value: 'college_id', label: 'College ID', description: 'Student or university identification' },
   { value: 'company_id', label: 'Company ID', description: 'Employee or workplace identification' },
@@ -50,6 +63,8 @@ export function getVerificationTypeLabel(role?: string | null): string {
       return 'Founder Verification'
     case 'investor':
       return 'Investor Verification'
+    case 'institution':
+      return 'Institution Verification'
     case 'developer':
     case 'executive':
     case 'mentor':
@@ -67,6 +82,8 @@ export function getVerifiedBadgeLabel(role?: string | null): string {
       return 'Verified Founder'
     case 'investor':
       return 'Verified Investor'
+    case 'institution':
+      return 'Verified Institution'
     case 'developer':
     case 'executive':
     case 'mentor':
@@ -88,6 +105,8 @@ export function getDocumentOptionsForRole(role?: string | null) {
       return FOUNDER_DOCUMENT_OPTIONS.map((o) => ({ value: o.value, label: o.label }))
     case 'investor':
       return INVESTOR_DOCUMENT_OPTIONS.map((o) => ({ value: o.value, label: o.label }))
+    case 'institution':
+      return INSTITUTION_DOCUMENT_OPTIONS.map((o) => ({ value: o.value, label: o.label }))
     default:
       return LEGACY_DOCUMENT_OPTIONS.map((o) => ({ value: o.value, label: o.label }))
   }
@@ -100,7 +119,7 @@ export function getDocumentTypeLabel(documentType?: string | null): string {
 
 export function usesDropdownDocumentPicker(role?: string | null): boolean {
   const key = (role || '').toLowerCase()
-  return key === 'founder' || key === 'investor'
+  return key === 'founder' || key === 'investor' || key === 'institution'
 }
 
 export function usesLegacyCardPicker(role?: string | null): boolean {

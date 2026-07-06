@@ -11,7 +11,9 @@ import {
   Clock,
   AlertCircle,
   Loader2,
+  Building2,
 } from 'lucide-react'
+import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import {
@@ -35,6 +37,7 @@ import {
   usesDropdownDocumentPicker,
   usesLegacyCardPicker,
 } from '@/lib/constants/verification'
+import { useSchoolContext, isSchoolVerified } from '@/lib/hooks/use-school'
 
 type VerificationStatus = 'not_verified' | 'pending' | 'verified' | 'rejected'
 
@@ -104,6 +107,9 @@ function validateFile(file: File): string | null {
 
 export function VerificationSection() {
   const userRole = useAuthStore((s) => s.user?.role)
+  const { data: schoolContext } = useSchoolContext()
+  const institutionSchool = schoolContext?.admin_schools?.[0] ?? null
+  const institutionVerified = isSchoolVerified(institutionSchool)
   const documentOptions = useMemo(() => getDocumentOptionsForRole(userRole), [userRole])
   const verificationTypeLabel = useMemo(
     () => getVerificationTypeLabel(userRole),
@@ -255,6 +261,35 @@ export function VerificationSection() {
           {status === 'verified' ? verifiedBadgeLabel : config.label}
         </span>
       </div>
+
+      {userRole === 'institution' && institutionSchool && (
+        <div
+          className={cn(
+            'rounded-xl border p-4 flex items-start gap-3',
+            institutionVerified
+              ? 'border-emerald-500/25 bg-emerald-500/5'
+              : 'border-amber-500/25 bg-amber-500/5'
+          )}
+        >
+          <Building2
+            className={cn(
+              'w-5 h-5 shrink-0 mt-0.5',
+              institutionVerified ? 'text-emerald-500' : 'text-amber-500'
+            )}
+          />
+          <div className="flex-1 min-w-0">
+            <p className="font-medium text-foreground">{institutionSchool.name}</p>
+            <p className="text-sm text-muted-foreground mt-0.5">
+              {institutionVerified
+                ? 'Your institution is verified. You can manage teachers, classrooms, and academic content.'
+                : 'Institution verification is pending Super Admin review. Upload supporting documents below and manage your portal while you wait.'}
+            </p>
+            <Link href="/school" className="text-sm text-primary hover:underline mt-2 inline-block">
+              Open School portal
+            </Link>
+          </div>
+        </div>
+      )}
 
       {status === 'verified' && (
         <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-4 flex items-start gap-3">

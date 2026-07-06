@@ -40,6 +40,7 @@ from app.services.email_service import (
 )
 from app.services.referral_service import apply_referral_on_signup, ensure_referral_code
 from app.services.streak_service import apply_login_streak
+from app.services.institution_service import create_institution_for_user
 from app.utils.helpers import generate_username
 from app.utils.user_mapper import to_user_response
 
@@ -125,6 +126,22 @@ async def signup(body: SignupRequest, db: AsyncSession = Depends(get_db)):
 
     await ensure_referral_code(db, user)
     await apply_referral_on_signup(db, user, body.referral_code)
+
+    if role == UserRole.institution:
+        details = body.role_details or {}
+        institution_name = (details.get("institution_name") or body.company or body.name or "").strip()
+        if institution_name:
+            try:
+                await create_institution_for_user(
+                    db,
+                    user,
+                    name=institution_name,
+                    address=(details.get("institution_address") or "").strip(),
+                    description=(details.get("institution_description") or "").strip(),
+                )
+                user.company = institution_name
+            except ValueError as exc:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
     token = _issue_email_verification_token(user)
     await db.flush()

@@ -16,6 +16,7 @@ import {
   type SchoolSummary,
   type TeacherMembership,
 } from '@/lib/school/api'
+import { TeacherWorkspacePanel } from '@/components/school/teacher-workspace-panel'
 
 interface InstitutionAdminPanelProps {
   token: string
@@ -229,6 +230,12 @@ export function TeacherJoinPanel({ token, context, onRefresh }: TeacherJoinPanel
   return (
     <div className="space-y-6">
       <TeacherAnalyticsPanel token={token} />
+      <TeacherWorkspacePanel
+        token={token}
+        schools={context.teacher_schools}
+        teachingClassrooms={context.teaching_classrooms}
+        onRefresh={onRefresh}
+      />
       <div>
         <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Teacher</h2>
         <p className="text-sm text-gray-500 dark:text-gray-400">
@@ -322,11 +329,26 @@ export function StudentHomeworkPanel({ token, classrooms }: StudentHomeworkPanel
   const [homework, setHomework] = useState<
     Awaited<ReturnType<typeof schoolAPI.getStudentHomework>>['data']['homework']
   >([])
+  const [stats, setStats] = useState<{
+    homework_today: number
+    upcoming_assignments: number
+    attendance_percentage: number
+  } | null>(null)
 
   useEffect(() => {
     void (async () => {
-      const res = await schoolAPI.getStudentHomework(token)
-      if (res.ok) setHomework(res.data.homework || [])
+      const [hwRes, statRes] = await Promise.all([
+        schoolAPI.getStudentHomework(token),
+        schoolAPI.getStudentAnalytics(token),
+      ])
+      if (hwRes.ok) setHomework(hwRes.data.homework || [])
+      if (statRes.ok) {
+        setStats({
+          homework_today: statRes.data.homework_today,
+          upcoming_assignments: statRes.data.upcoming_assignments,
+          attendance_percentage: statRes.data.attendance_percentage,
+        })
+      }
     })()
   }, [token])
 
@@ -338,6 +360,22 @@ export function StudentHomeworkPanel({ token, classrooms }: StudentHomeworkPanel
           Classrooms you joined and homework assigned to you.
         </p>
       </div>
+      {stats && (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="bg-white dark:bg-gray-800 p-4 rounded-xl border border-gray-200 dark:border-gray-700">
+            <p className="text-xs text-gray-500">Today's Homework</p>
+            <p className="text-2xl font-bold text-gray-900 dark:text-white">{stats.homework_today}</p>
+          </div>
+          <div className="bg-white dark:bg-gray-800 p-4 rounded-xl border border-gray-200 dark:border-gray-700">
+            <p className="text-xs text-gray-500">Upcoming Assignments</p>
+            <p className="text-2xl font-bold text-gray-900 dark:text-white">{stats.upcoming_assignments}</p>
+          </div>
+          <div className="bg-white dark:bg-gray-800 p-4 rounded-xl border border-gray-200 dark:border-gray-700">
+            <p className="text-xs text-gray-500">Attendance</p>
+            <p className="text-2xl font-bold text-gray-900 dark:text-white">{stats.attendance_percentage}%</p>
+          </div>
+        </div>
+      )}
       {classrooms.length > 0 && (
         <div className="bg-white dark:bg-gray-800 p-4 rounded-xl border border-gray-200 dark:border-gray-700">
           <h3 className="font-semibold text-sm mb-2">My Classrooms ({classrooms.length})</h3>

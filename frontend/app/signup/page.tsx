@@ -35,6 +35,7 @@ import { toast } from 'sonner'
 
 const roles = [
   { id: 'student', label: 'Student', icon: GraduationCap, description: 'Learning, coding & exploring' },
+  { id: 'institution', label: 'Institution', icon: Building, description: 'Schools, colleges & training centers' },
   { id: 'developer', label: 'Developer', icon: Code, description: 'Building projects & shipping code' },
   { id: 'founder', label: 'Founder', icon: Briefcase, description: 'Starting & growing startups' },
   { id: 'mentor', label: 'Mentor', icon: Lightbulb, description: 'Guiding startup teams & builders' },
@@ -72,7 +73,8 @@ export default function SignupPage() {
     founder: { startup_name: '', website: '', industry: '', vision: '', mission: '', products_services: '', startup_stage: 'Seed', team_size: '', looking_for: 'Connect with Investors' },
     mentor: { domain_expertise: '', years_of_experience: '', organization: '', linkedin: '', website: '', looking_for: 'Guide Students' },
     executive: { company_name: '', designation: '', industry: '', company_website: '', linkedin: '', looking_for: 'Industry Networking' },
-    investor: { organization_name: '', investor_type: 'Venture Capital', investment_focus: '', preferred_industries: '', website: '', linkedin: '', looking_for: 'Early Stage Startups' }
+    investor: { organization_name: '', investor_type: 'Venture Capital', investment_focus: '', preferred_industries: '', website: '', linkedin: '', looking_for: 'Early Stage Startups' },
+    institution: { institution_name: '', institution_type: 'School', institution_address: '', institution_description: '', registration_number: '', website: '', looking_for: 'Manage Teachers & Students' }
   })
 
   const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -126,7 +128,12 @@ export default function SignupPage() {
       }
 
       const college = roleDetails.college_name || ''
-      const company = roleDetails.company_name || roleDetails.organization || roleDetails.organization_name || ''
+      const company =
+        roleDetails.institution_name ||
+        roleDetails.company_name ||
+        roleDetails.organization ||
+        roleDetails.organization_name ||
+        ''
 
       const { data } = await authAPI.signup({
         name: formData.name,
@@ -490,6 +497,77 @@ export default function SignupPage() {
                           <option>Networking</option>
                           <option>Learn & Explore</option>
                         </select>
+                      </div>
+                    </>
+                  )}
+
+                  {/* INSTITUTION DETAILS */}
+                  {formData.role === 'institution' && (
+                    <>
+                      <div className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm text-muted-foreground">
+                        Register your school or institution. After email verification, upload registration documents in your profile.
+                        A Super Admin will verify your institution before teachers can create classrooms.
+                      </div>
+                      <div className="grid grid-cols-2 gap-4">
+                        <div className="space-y-2">
+                          <Label>Institution Name</Label>
+                          <Input
+                            placeholder="e.g. Springfield High School"
+                            value={formData.institution.institution_name}
+                            onChange={(e) => handleRoleDetailsChange('institution_name', e.target.value)}
+                            required
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Institution Type</Label>
+                          <select
+                            value={formData.institution.institution_type}
+                            onChange={(e) => handleRoleDetailsChange('institution_type', e.target.value)}
+                            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none"
+                          >
+                            <option>School</option>
+                            <option>College</option>
+                            <option>University</option>
+                            <option>Training Center</option>
+                            <option>Other</option>
+                          </select>
+                        </div>
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Address</Label>
+                        <Input
+                          placeholder="Street, city, state"
+                          value={formData.institution.institution_address}
+                          onChange={(e) => handleRoleDetailsChange('institution_address', e.target.value)}
+                          required
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Description (optional)</Label>
+                        <Textarea
+                          placeholder="Brief description of your institution"
+                          value={formData.institution.institution_description}
+                          onChange={(e) => handleRoleDetailsChange('institution_description', e.target.value)}
+                          rows={3}
+                        />
+                      </div>
+                      <div className="grid grid-cols-2 gap-4">
+                        <div className="space-y-2">
+                          <Label>Registration Number (optional)</Label>
+                          <Input
+                            placeholder="Official registration ID"
+                            value={formData.institution.registration_number}
+                            onChange={(e) => handleRoleDetailsChange('registration_number', e.target.value)}
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Website (optional)</Label>
+                          <Input
+                            placeholder="https://yourschool.edu"
+                            value={formData.institution.website}
+                            onChange={(e) => handleRoleDetailsChange('website', e.target.value)}
+                          />
+                        </div>
                       </div>
                     </>
                   )}

@@ -24,9 +24,21 @@ INVESTOR_DOCUMENT_TYPES = frozenset(
     }
 )
 
+INSTITUTION_DOCUMENT_TYPES = frozenset(
+    {
+        "school_registration_certificate",
+        "accreditation_document",
+        "government_recognition_letter",
+        "board_affiliation_certificate",
+        "other_institution_verification_document",
+    }
+)
+
 LEGACY_DOCUMENT_TYPES = frozenset({"college_id", "company_id"})
 
-ALLOWED_DOCUMENT_TYPES = LEGACY_DOCUMENT_TYPES | FOUNDER_DOCUMENT_TYPES | INVESTOR_DOCUMENT_TYPES
+ALLOWED_DOCUMENT_TYPES = (
+    LEGACY_DOCUMENT_TYPES | FOUNDER_DOCUMENT_TYPES | INVESTOR_DOCUMENT_TYPES | INSTITUTION_DOCUMENT_TYPES
+)
 
 DOCUMENT_TYPE_LABELS: dict[str, str] = {
     "college_id": "College ID",
@@ -45,6 +57,11 @@ DOCUMENT_TYPE_LABELS: dict[str, str] = {
     "fund_registration_document": "Fund Registration Document",
     "business_registration_certificate": "Business Registration Certificate",
     "other_investor_verification_document": "Other Investor Verification Document",
+    "school_registration_certificate": "School / Institution Registration Certificate",
+    "accreditation_document": "Accreditation Document",
+    "government_recognition_letter": "Government Recognition Letter",
+    "board_affiliation_certificate": "Board Affiliation Certificate",
+    "other_institution_verification_document": "Other Institution Verification Document",
 }
 
 VERIFICATION_TYPE_LABELS: dict[str, str] = {
@@ -54,6 +71,7 @@ VERIFICATION_TYPE_LABELS: dict[str, str] = {
     "mentor": "Professional Verification",
     "founder": "Founder Verification",
     "investor": "Investor Verification",
+    "institution": "Institution Verification",
 }
 
 
@@ -73,6 +91,8 @@ def allowed_document_types_for_role(role: str | None) -> frozenset[str]:
         return FOUNDER_DOCUMENT_TYPES
     if key == "investor":
         return INVESTOR_DOCUMENT_TYPES
+    if key == "institution":
+        return INSTITUTION_DOCUMENT_TYPES
     return frozenset()
 
 
