@@ -18,6 +18,7 @@ class UserRole(str, enum.Enum):
     student = "student"
     executive = "executive"
     investor = "investor"
+    institution = "institution"
 
 
 class User(Base):

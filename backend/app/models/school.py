@@ -44,9 +44,23 @@ class School(Base):
     is_active = Column(Boolean, default=True, nullable=False)
     deleted_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
+    
+    # Institution verification fields
+    institution_type = Column(String, nullable=True)  # School / College / University / Coaching Centre
+    principal_name = Column(String, nullable=True)
+    institution_email = Column(String, nullable=True)
+    phone_number = Column(String, nullable=True)
+    website = Column(String, nullable=True)
+    government_registration_number = Column(String, nullable=True)
+    institution_logo = Column(String, nullable=True)
+    verification_documents = Column(JSON, nullable=True, default=list)
+    rejection_reason = Column(Text, nullable=True)
+    verified_at = Column(DateTime, nullable=True)
+    verified_by = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
 
     admin = relationship("User", foreign_keys=[admin_id])
     creator = relationship("User", foreign_keys=[created_by])
+    verifier = relationship("User", foreign_keys=[verified_by])
     classrooms = relationship("Classroom", back_populates="school")
     teacher_memberships = relationship("TeacherMembership", back_populates="school")
     institution_roles = relationship("InstitutionRole", back_populates="school")

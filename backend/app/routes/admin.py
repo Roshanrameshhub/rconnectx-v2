@@ -894,6 +894,17 @@ async def list_schools(admin: SuperAdminUser, db: AsyncSession = Depends(get_db)
                 "verification_status": s.verification_status,
                 "admin_id": str(s.admin_id) if s.admin_id else None,
                 "created_at": s.created_at.isoformat() if s.created_at else None,
+                "institution_type": s.institution_type,
+                "principal_name": s.principal_name,
+                "institution_email": s.institution_email,
+                "phone_number": s.phone_number,
+                "website": s.website,
+                "government_registration_number": s.government_registration_number,
+                "institution_logo": s.institution_logo,
+                "verification_documents": s.verification_documents,
+                "rejection_reason": s.rejection_reason,
+                "verified_at": s.verified_at.isoformat() if s.verified_at else None,
+                "verified_by": str(s.verified_by) if s.verified_by else None,
             }
             for s in schools
         ]
@@ -918,6 +929,7 @@ async def approve_school(
 @router.patch("/schools/{school_id}/reject", response_model=MessageResponse)
 async def reject_school(
     school_id: UUID,
+    data: dict,
     admin: SuperAdminUser,
     db: AsyncSession = Depends(get_db),
 ):
@@ -925,6 +937,9 @@ async def reject_school(
     if not school:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="School not found")
     school.verification_status = "rejected"
+    school.rejection_reason = data.get("rejection_reason", "")
+    school.verified_at = None
+    school.verified_by = None
     await log_admin_action(db, admin.id, "school_rejected", "school", str(school_id))
     await db.commit()
     return MessageResponse(message="School rejected successfully")
