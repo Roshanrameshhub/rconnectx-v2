@@ -5,6 +5,17 @@ import { toast } from 'sonner'
 import { useAuthStore } from '@/lib/store'
 import { getApiBaseUrl } from '@/lib/config/api'
 import { ToolPageShell } from '@/components/layout/tool-page-shell'
+import {
+  InstitutionAdminPanel,
+  TeacherJoinPanel,
+  StudentHomeworkPanel,
+} from '@/components/school/school-role-panels'
+import {
+  ClassroomActionsPanel,
+  NotificationBell,
+  SubjectSelector,
+} from '@/components/school/school-erp-panels'
+import { schoolAPI, type SchoolContext, type SchoolSummary, type TeacherMembership } from '@/lib/school/api'
 
 interface School {
   id: string
@@ -23,6 +34,7 @@ interface Classroom {
   student_count: number
   school_id?: string
   joined_at?: string
+  status?: string
 }
 
 interface HomeworkItem {
@@ -65,6 +77,11 @@ export default function SchoolPage() {
   const [joinCode, setJoinCode] = useState('')
   const [joining, setJoining] = useState(false)
   const [joinedClassrooms, setJoinedClassrooms] = useState<Classroom[]>([])
+  const [schoolContext, setSchoolContext] = useState<SchoolContext | null>(null)
+  const [rolePortal, setRolePortal] = useState<'operations' | 'institution' | 'teacher' | 'student'>('operations')
+  const [selectedTeacherSchool, setSelectedTeacherSchool] = useState<SchoolSummary | null>(null)
+  const [approvedTeachers, setApprovedTeachers] = useState<TeacherMembership[]>([])
+  const [homeworkSubjectId, setHomeworkSubjectId] = useState('')
 
   // AI Question Generator States
   const [aiContent, setAiContent] = useState('')
@@ -74,6 +91,19 @@ export default function SchoolPage() {
 
   const token = useAuthStore((s) => s.token)
   const baseUrl = getApiBaseUrl()
+
+  const activeSchoolId = selectedSchool?.id ?? selectedTeacherSchool?.id ?? null
+
+  const loadSchoolContext = async () => {
+    if (!token) return
+    const res = await schoolAPI.getContext(token)
+    if (res.ok) {
+      setSchoolContext(res.data)
+      if (!selectedTeacherSchool && res.data.teacher_schools.length > 0) {
+        setSelectedTeacherSchool(res.data.teacher_schools[0])
+      }
+    }
+  }
 
   // ─── Fetch Schools ──────────────────────────────────────
   const fetchSchools = async () => {
@@ -101,13 +131,17 @@ export default function SchoolPage() {
   const fetchClassrooms = async (schoolId: string) => {
     if (!token || !schoolId) return
     try {
-      const res = await fetch(`${baseUrl}/schools/${schoolId}/classrooms`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      })
-      if (res.ok) {
-        const data = await res.json()
+      const [classRes, teacherRes] = await Promise.all([
+        fetch(`${baseUrl}/schools/${schoolId}/classrooms`, {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+        schoolAPI.listTeachers(token, schoolId),
+      ])
+      if (classRes.ok) {
+        const data = await classRes.json()
         setClassrooms(data.classrooms || [])
       }
+      if (teacherRes.ok) setApprovedTeachers(teacherRes.data.teachers || [])
     } catch (error) {
       console.error('Error fetching classrooms:', error)
     }
@@ -208,18 +242,21 @@ export default function SchoolPage() {
 
   useEffect(() => {
     if (token) {
-      fetchSchools()
-      fetchJoinedClassrooms()
+      void fetchSchools()
+      void fetchJoinedClassrooms()
+      void loadSchoolContext()
     }
   }, [token])
 
   useEffect(() => {
-    if (selectedSchool) {
-      fetchClassrooms(selectedSchool.id)
-      fetchHomework(selectedSchool.id)
-      fetchTracking(selectedSchool.id)
+    if (activeSchoolId) {
+      void fetchClassrooms(activeSchoolId)
+      void fetchHomework(activeSchoolId)
+      if (selectedSchool) {
+        void fetchTracking(activeSchoolId)
+      }
     }
-  }, [selectedSchool])
+  }, [activeSchoolId, selectedSchool])
 
   // ─── Create School ─────────────────────────────────────
   const createSchool = async () => {
@@ -241,13 +278,15 @@ export default function SchoolPage() {
         })
       })
       if (res.ok) {
-        alert('School created successfully!')
+        toast.success('School created successfully!')
         setSchoolName('')
         setSchoolAddress('')
         setShowCreateSchool(false)
         await fetchSchools()
+        await loadSchoolContext()
       } else {
-        alert('Error creating school')
+        const data = await res.json().catch(() => ({} as { detail?: string }))
+        toast.error(typeof data.detail === 'string' ? data.detail : 'Error creating school')
       }
     } catch (error) {
       console.error('Error:', error)
@@ -259,13 +298,14 @@ export default function SchoolPage() {
 
   // ─── Create Classroom ──────────────────────────────────
   const createClassroom = async () => {
-    if (!className.trim() || !selectedSchool) {
-      alert('Please enter a classroom name')
+    const schoolId = activeSchoolId
+    if (!className.trim() || !schoolId) {
+      toast.error('Enter a classroom name and select an institution')
       return
     }
     setCreatingClassroom(true)
     try {
-      const res = await fetch(`${baseUrl}/schools/${selectedSchool.id}/classrooms/create`, {
+      const res = await fetch(`${baseUrl}/schools/${schoolId}/classrooms/create`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -277,18 +317,20 @@ export default function SchoolPage() {
           section: classSection
         })
       })
+      const data = await res.json().catch(() => ({} as { detail?: string; message?: string }))
       if (res.ok) {
-        alert('Classroom created!')
+        toast.success(data.message || 'Classroom created!')
         setClassName('')
         setClassGrade('')
         setClassSection('')
-        await fetchClassrooms(selectedSchool.id)
+        await fetchClassrooms(schoolId)
+        await loadSchoolContext()
       } else {
-        alert('Error creating classroom')
+        toast.error(typeof data.detail === 'string' ? data.detail : 'Error creating classroom')
       }
     } catch (error) {
       console.error('Error:', error)
-      alert('Error creating classroom')
+      toast.error('Error creating classroom')
     } finally {
       setCreatingClassroom(false)
     }
@@ -312,7 +354,8 @@ export default function SchoolPage() {
           title: homeworkTitle.trim(),
           description: homeworkDesc.trim(),
           classroom_id: selectedClassroomId,
-          due_date: homeworkDueDate || null
+          due_date: homeworkDueDate || null,
+          ...(homeworkSubjectId ? { subject_id: homeworkSubjectId } : {}),
         })
       })
       if (res.ok) {
@@ -321,7 +364,8 @@ export default function SchoolPage() {
         setHomeworkDesc('')
         setHomeworkDueDate('')
         setSelectedClassroomId('')
-        await fetchHomework(selectedSchool!.id)
+        await fetchHomework(activeSchoolId!)
+        await loadSchoolContext()
       } else {
         const data = await res.json().catch(() => ({} as { detail?: string }))
         toast.error(
@@ -388,11 +432,85 @@ export default function SchoolPage() {
   return (
     <ToolPageShell title="School System" description="Manage classrooms, homework, and student tracking">
     <div>
-      <div className="flex flex-wrap items-center gap-3 mb-6">
+      {token && <div className="flex justify-end mb-4"><NotificationBell token={token} /></div>}
+      {/* Role portals */}
+      <div className="flex flex-wrap gap-2 mb-6">
+        {(
+          [
+            ['operations', 'Operations'],
+            ...(schoolContext?.is_institution_admin ? [['institution', 'Institution Admin']] as const : []),
+            ['teacher', 'Teacher'],
+            ['student', 'Student'],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setRolePortal(id)}
+            className={`px-4 py-2 rounded-lg text-sm font-medium transition ${
+              rolePortal === id
+                ? 'bg-indigo-600 text-white'
+                : 'bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {rolePortal === 'institution' && schoolContext && token && (
+        <InstitutionAdminPanel
+          token={token}
+          context={schoolContext}
+          onRefresh={loadSchoolContext}
+        />
+      )}
+
+      {rolePortal === 'teacher' && schoolContext && token && (
+        <TeacherJoinPanel token={token} context={schoolContext} onRefresh={loadSchoolContext} />
+      )}
+
+      {rolePortal === 'student' && schoolContext && token && (
+        <div className="space-y-6">
+          <StudentHomeworkPanel token={token} classrooms={schoolContext.student_classrooms} />
+          <div className="bg-white dark:bg-gray-800 p-6 rounded-xl shadow border border-gray-200 dark:border-gray-700 max-w-md">
+            <h3 className="font-semibold text-gray-900 dark:text-white mb-2">Join Classroom</h3>
+            <input
+              type="text"
+              placeholder="Join code"
+              value={joinCode}
+              onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  void joinClassroom()
+                }
+              }}
+              className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 dark:text-white mb-3 font-mono uppercase"
+            />
+            <button
+              type="button"
+              onClick={() => void joinClassroom()}
+              disabled={joining}
+              className="w-full px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition text-sm disabled:opacity-50"
+            >
+              {joining ? 'Joining...' : 'Join'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {rolePortal === 'operations' && (
+      <>
+      <div className="flex flex-wrap items-center gap-3 mb-4">
         {schools.map((s) => (
           <button
             key={s.id}
-            onClick={() => setSelectedSchool(s)}
+            type="button"
+            onClick={() => {
+              setSelectedSchool(s)
+              setSelectedTeacherSchool(null)
+            }}
             className={`px-4 py-2 rounded-lg font-medium transition ${
               selectedSchool?.id === s.id
                 ? 'bg-blue-600 text-white'
@@ -400,9 +518,29 @@ export default function SchoolPage() {
             }`}
           >
             {s.name}
+            <span className="ml-1 text-xs opacity-75">(Admin)</span>
+          </button>
+        ))}
+        {schoolContext?.teacher_schools.map((s) => (
+          <button
+            key={`teacher-${s.id}`}
+            type="button"
+            onClick={() => {
+              setSelectedTeacherSchool(s)
+              setSelectedSchool(null)
+            }}
+            className={`px-4 py-2 rounded-lg font-medium transition ${
+              selectedTeacherSchool?.id === s.id && !selectedSchool
+                ? 'bg-emerald-600 text-white'
+                : 'bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-300 dark:hover:bg-gray-600'
+            }`}
+          >
+            {s.name}
+            <span className="ml-1 text-xs opacity-75">(Teacher)</span>
           </button>
         ))}
         <button
+          type="button"
           onClick={() => setShowCreateSchool(true)}
           className="px-4 py-2 border-2 border-dashed border-gray-400 dark:border-gray-600 rounded-lg text-gray-500 dark:text-gray-400 hover:border-blue-500 hover:text-blue-500 transition"
         >
@@ -411,10 +549,15 @@ export default function SchoolPage() {
       </div>
 
       {/* School Info */}
-      {selectedSchool && (
+      {(selectedSchool || selectedTeacherSchool) && (
         <div className="bg-blue-50 dark:bg-blue-900/20 p-4 rounded-lg mb-6">
-          <p className="font-semibold text-gray-900 dark:text-white">{selectedSchool.name}</p>
-          <p className="text-sm text-gray-600 dark:text-gray-400">{selectedSchool.address}</p>
+          <p className="font-semibold text-gray-900 dark:text-white">
+            {(selectedSchool ?? selectedTeacherSchool)?.name}
+          </p>
+          <p className="text-sm text-gray-600 dark:text-gray-400">
+            {(selectedSchool ?? selectedTeacherSchool)?.address}
+          </p>
+          {selectedSchool && (
           <span className={`text-xs px-2 py-1 rounded-full ${
             selectedSchool.verification_status === 'verified'
               ? 'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300'
@@ -422,6 +565,12 @@ export default function SchoolPage() {
           }`}>
             {selectedSchool.verification_status || 'pending'}
           </span>
+          )}
+          {selectedTeacherSchool && !selectedSchool && (
+            <span className="text-xs px-2 py-1 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900 dark:text-emerald-300">
+              Approved teacher
+            </span>
+          )}
         </div>
       )}
 
@@ -554,7 +703,7 @@ export default function SchoolPage() {
       )}
 
       {/* Classrooms Tab */}
-      {activeTab === 'classrooms' && selectedSchool && (
+      {activeTab === 'classrooms' && activeSchoolId && (
         <div>
           {/* Create Classroom Form */}
           <div className="bg-white dark:bg-gray-800 p-6 rounded-xl shadow border border-gray-200 dark:border-gray-700 mb-6">
@@ -599,6 +748,14 @@ export default function SchoolPage() {
                 <p className="text-sm text-gray-500 dark:text-gray-400">Grade: {c.grade || 'N/A'} | Section: {c.section || 'N/A'}</p>
                 <p className="text-xs text-gray-400">Join Code: <span className="font-mono font-bold">{c.join_code}</span></p>
                 <p className="text-sm text-gray-500">Students: {c.student_count || 0}</p>
+                {activeSchoolId && token && (
+                  <ClassroomActionsPanel
+                    token={token}
+                    classroom={c}
+                    teachers={approvedTeachers}
+                    onDone={() => void fetchClassrooms(activeSchoolId)}
+                  />
+                )}
               </div>
             ))}
             {classrooms.length === 0 && (
@@ -609,7 +766,7 @@ export default function SchoolPage() {
       )}
 
       {/* Homework Tab */}
-      {activeTab === 'homework' && selectedSchool && (
+      {activeTab === 'homework' && activeSchoolId && (
         <div>
           {/* Create Homework Form */}
           <div className="bg-white dark:bg-gray-800 p-6 rounded-xl shadow border border-gray-200 dark:border-gray-700 mb-6">
@@ -632,6 +789,14 @@ export default function SchoolPage() {
                   <option key={c.id} value={c.id}>{c.name}</option>
                 ))}
               </select>
+              {activeSchoolId && token && (
+                <SubjectSelector
+                  token={token}
+                  schoolId={activeSchoolId}
+                  value={homeworkSubjectId}
+                  onChange={setHomeworkSubjectId}
+                />
+              )}
             </div>
             <textarea
               placeholder="Description"
@@ -705,7 +870,7 @@ export default function SchoolPage() {
       )}
 
       {/* AI Generator Tab */}
-      {activeTab === 'ai-generator' && selectedSchool && (
+      {activeTab === 'ai-generator' && activeSchoolId && (
         <div className="bg-white dark:bg-gray-800 p-6 rounded-xl shadow border border-gray-200 dark:border-gray-700">
           <h3 className="font-semibold text-lg mb-4 text-gray-900 dark:text-white">AI Question Generator</h3>
           <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">
@@ -793,6 +958,9 @@ export default function SchoolPage() {
             </div>
           )}
         </div>
+      )}
+
+      </>
       )}
 
       {/* Create School Modal */}

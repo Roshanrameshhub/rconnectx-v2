@@ -604,6 +604,8 @@ async def _apply_schema_patches(conn) -> None:
             "address VARCHAR, "
             "admin_id UUID REFERENCES users(id), "
             "verification_status VARCHAR DEFAULT 'pending', "
+            "is_active BOOLEAN NOT NULL DEFAULT true, "
+            "deleted_at TIMESTAMPTZ, "
             "created_at TIMESTAMPTZ DEFAULT now()"
             ")"
         )
@@ -618,6 +620,9 @@ async def _apply_schema_patches(conn) -> None:
             "grade VARCHAR, "
             "section VARCHAR, "
             "join_code VARCHAR UNIQUE, "
+            "status VARCHAR NOT NULL DEFAULT 'ACTIVE', "
+            "is_active BOOLEAN NOT NULL DEFAULT true, "
+            "deleted_at TIMESTAMPTZ, "
             "created_at TIMESTAMPTZ DEFAULT now()"
             ")"
         )
@@ -629,9 +634,13 @@ async def _apply_schema_patches(conn) -> None:
             "title VARCHAR NOT NULL, "
             "description TEXT, "
             "classroom_id UUID REFERENCES classrooms(id), "
+            "school_id UUID REFERENCES schools(id), "
             "teacher_id UUID REFERENCES users(id), "
+            "created_by UUID REFERENCES users(id), "
             "due_date TIMESTAMPTZ, "
             "attachments JSONB, "
+            "is_active BOOLEAN NOT NULL DEFAULT true, "
+            "deleted_at TIMESTAMPTZ, "
             "created_at TIMESTAMPTZ DEFAULT now(), "
             "updated_at TIMESTAMPTZ DEFAULT now()"
             ")"
@@ -686,6 +695,8 @@ async def _apply_schema_patches(conn) -> None:
             "status VARCHAR NOT NULL DEFAULT 'requested', "
             "joined_at TIMESTAMPTZ, "
             "approved_by UUID REFERENCES users(id), "
+            "is_active BOOLEAN NOT NULL DEFAULT true, "
+            "deleted_at TIMESTAMPTZ, "
             "created_at TIMESTAMPTZ NOT NULL DEFAULT now(), "
             "CONSTRAINT uq_teacher_membership_school_user UNIQUE (school_id, user_id)"
             ")"
@@ -693,8 +704,8 @@ async def _apply_schema_patches(conn) -> None:
     )
     await conn.execute(
         text(
-            "INSERT INTO teacher_memberships (id, school_id, user_id, status, joined_at, approved_by, created_at) "
-            "SELECT gen_random_uuid(), c.school_id, c.teacher_id, 'approved', COALESCE(c.created_at, now()), s.admin_id, now() "
+            "INSERT INTO teacher_memberships (id, school_id, user_id, status, joined_at, approved_by, is_active, deleted_at, created_at) "
+            "SELECT gen_random_uuid(), c.school_id, c.teacher_id, 'approved', COALESCE(c.created_at, now()), s.admin_id, TRUE, NULL, now() "
             "FROM classrooms c JOIN schools s ON s.id = c.school_id "
             "ON CONFLICT ON CONSTRAINT uq_teacher_membership_school_user DO NOTHING"
         )
@@ -709,6 +720,8 @@ async def _apply_schema_patches(conn) -> None:
             "created_by UUID NOT NULL REFERENCES users(id), "
             "title VARCHAR NOT NULL, "
             "content TEXT DEFAULT '', "
+            "is_active BOOLEAN NOT NULL DEFAULT true, "
+            "deleted_at TIMESTAMPTZ, "
             "created_at TIMESTAMPTZ DEFAULT now()"
             ")"
         )
@@ -724,6 +737,8 @@ async def _apply_schema_patches(conn) -> None:
             "title VARCHAR NOT NULL, "
             "description TEXT DEFAULT '', "
             "due_date TIMESTAMPTZ, "
+            "is_active BOOLEAN NOT NULL DEFAULT true, "
+            "deleted_at TIMESTAMPTZ, "
             "created_at TIMESTAMPTZ DEFAULT now()"
             ")"
         )
@@ -739,6 +754,8 @@ async def _apply_schema_patches(conn) -> None:
             "session_date TIMESTAMPTZ NOT NULL, "
             "notes TEXT DEFAULT '', "
             "present_student_ids JSONB DEFAULT '[]'::jsonb, "
+            "is_active BOOLEAN NOT NULL DEFAULT true, "
+            "deleted_at TIMESTAMPTZ, "
             "created_at TIMESTAMPTZ DEFAULT now()"
             ")"
         )
@@ -748,7 +765,7 @@ async def _apply_schema_patches(conn) -> None:
 
 async def _patch_school_erp_schema(conn) -> None:
     """Runtime patches for School ERP tables/columns (additive, idempotent)."""
-    for table in ("schools", "teacher_memberships", "classrooms", "homework", "classroom_announcements", "classroom_assignments"):
+    for table in ("schools", "teacher_memberships", "classrooms", "homework", "classroom_announcements", "classroom_assignments", "classroom_attendance"):
         await conn.execute(text(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT true"))
         await conn.execute(text(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ"))
 

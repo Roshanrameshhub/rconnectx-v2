@@ -266,6 +266,8 @@ class ClassroomAttendance(Base):
     session_date = Column(DateTime, nullable=False)
     notes = Column(Text, default="")
     present_student_ids = Column(JSON, default=list)
+    is_active = Column(Boolean, default=True, nullable=False)
+    deleted_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
     classroom = relationship("Classroom", back_populates="attendance_records")

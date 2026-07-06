@@ -15,7 +15,7 @@ depends_on = None
 
 def upgrade() -> None:
     # Soft delete columns
-    for table in ("schools", "teacher_memberships", "classrooms", "homework", "classroom_announcements", "classroom_assignments"):
+    for table in ("schools", "teacher_memberships", "classrooms", "homework", "classroom_announcements", "classroom_assignments", "classroom_attendance"):
         op.add_column(table, sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.text("true")))
         op.add_column(table, sa.Column("deleted_at", sa.DateTime(timezone=True), nullable=True))
 
@@ -181,6 +181,6 @@ def downgrade() -> None:
     op.drop_table("academic_years")
     op.drop_column("classrooms", "academic_year_id")
     op.drop_column("classrooms", "status")
-    for table in ("classroom_assignments", "classroom_announcements", "homework", "classrooms", "teacher_memberships", "schools"):
+    for table in ("classroom_attendance", "classroom_assignments", "classroom_announcements", "homework", "classrooms", "teacher_memberships", "schools"):
         op.drop_column(table, "deleted_at")
         op.drop_column(table, "is_active")

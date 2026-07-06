@@ -48,8 +48,8 @@ def upgrade() -> None:
 
     op.execute(
         """
-        INSERT INTO teacher_memberships (id, school_id, user_id, status, joined_at, approved_by, created_at)
-        SELECT gen_random_uuid(), c.school_id, c.teacher_id, 'approved', COALESCE(c.created_at, now()), s.admin_id, now()
+        INSERT INTO teacher_memberships (id, school_id, user_id, status, joined_at, approved_by, is_active, deleted_at, created_at)
+        SELECT gen_random_uuid(), c.school_id, c.teacher_id, 'approved', COALESCE(c.created_at, now()), s.admin_id, TRUE, NULL, now()
         FROM classrooms c
         JOIN schools s ON s.id = c.school_id
         ON CONFLICT ON CONSTRAINT uq_teacher_membership_school_user DO NOTHING
