@@ -30,7 +30,11 @@ ECOSYSTEM_POST_TYPES = {
     PostType.opportunity,
     PostType.hiring,
     PostType.event,
+}
+GENERAL_FEED_POST_TYPES = {
     PostType.text,
+    PostType.image,
+    PostType.poll,
 }
 
 OPPORTUNITY_SUBTYPES = {
@@ -63,10 +67,19 @@ HIRING_SUBTYPES = {"job_opening", "internship", "co_founder_search", "beta_teste
 
 def can_create_ecosystem_post(role: str | UserRole, post_type: str) -> bool:
     role_val = role.value if hasattr(role, "value") else str(role)
-    if post_type == PostType.opportunity.value or post_type == "opportunity":
+
+    # Everyone can create normal feed posts
+    if post_type in {t.value for t in GENERAL_FEED_POST_TYPES}:
+        return True
+
+    # Opportunity posts are restricted
+    if post_type == PostType.opportunity.value:
         return role_val in {r.value for r in OPPORTUNITY_CREATOR_ROLES}
+
+    # Ecosystem/business posts are restricted
     if post_type in {t.value for t in ECOSYSTEM_POST_TYPES}:
         return role_val in {r.value for r in ECOSYSTEM_CREATOR_ROLES}
+
     return True
 
 
