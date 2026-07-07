@@ -1,9 +1,11 @@
 import hashlib
+import logging
 from datetime import datetime
 from typing import List, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import ValidationError
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,7 +15,7 @@ from app.models.connection import Connection, ConnectionStatus
 from app.models.follow import Follow
 from app.models.user import User, UserRole
 from app.models.notification import Notification
-from app.schemas.user import UserPublic, UserRecommendation, UserUpdate
+from app.schemas.user import UserDirectoryResponse, UserPublic, UserRecommendation, UserUpdate
 from app.schemas.auth import MessageResponse
 from app.utils.user_mapper import to_user_public, to_user_response
 from app.services.recommendation_service import NetworkGraph, recommendation_service
@@ -22,6 +24,7 @@ from app.utils.country import countries_match
 from app.utils.location import user_matches_location_filters
 
 router = APIRouter(prefix="/users", tags=["Users"])
+logger = logging.getLogger(__name__)
 
 
 def _user_to_listing(
@@ -32,26 +35,35 @@ def _user_to_listing(
     match_factors: Optional[List[str]] = None,
     is_connected: bool = False,
 ) -> UserRecommendation:
-    return UserRecommendation(
-        id=u.id,
-        name=u.name,
-        role=u.role.value if hasattr(u.role, "value") else u.role,
-        email=u.email,
-        avatar=u.profile_image,
-        bio=u.bio,
-        skills=u.skills or [],
-        match=match,
-        following=following,
-        country=u.country,
-        city=getattr(u, "city", None),
-        state=getattr(u, "state", None),
-        college=u.college,
-        company=u.company,
-        role_details=u.role_details,
-        match_factors=match_factors or [],
-        is_verified=bool(getattr(u, "is_verified", False)),
-        is_connected=is_connected,
-    )
+    try:
+        return UserRecommendation(
+            id=u.id,
+            name=u.name,
+            role=u.role.value if hasattr(u.role, "value") else u.role,
+            email=u.email,
+            avatar=u.profile_image,
+            bio=u.bio,
+            skills=u.skills or [],
+            match=match,
+            following=following,
+            country=u.country,
+            city=getattr(u, "city", None),
+            state=getattr(u, "state", None),
+            college=u.college,
+            company=u.company,
+            role_details=u.role_details,
+            match_factors=match_factors or [],
+            is_verified=bool(getattr(u, "is_verified", False)),
+            is_connected=is_connected,
+        )
+    except ValidationError as exc:
+        logger.error(
+            "[users/directory] UserRecommendation validation failed user_id=%s role=%s errors=%s",
+            u.id,
+            getattr(u.role, "value", u.role),
+            exc.errors(),
+        )
+        raise
 
 
 def _stable_shuffle_key(user_id: UUID) -> int:
@@ -343,7 +355,7 @@ async def get_recommendations(
     }
 
 
-@router.get("/directory", response_model=dict)
+@router.get("/directory", response_model=UserDirectoryResponse)
 async def list_users_directory(
     current_user: CurrentUser,
     roles: List[str] = Query(None, alias="role"),
@@ -404,7 +416,17 @@ async def list_users_directory(
 
     scored.sort(key=lambda item: (-item[0], item[1]))
     listings = [item[2] for item in scored]
-    return {"users": listings, "total": len(listings)}
+    response_payload = {"users": listings, "total": len(listings)}
+    try:
+        return UserDirectoryResponse.model_validate(response_payload)
+    except ValidationError as exc:
+        logger.error(
+            "[users/directory] response ValidationError errors=%s total=%s sample_user=%s",
+            exc.errors(),
+            len(listings),
+            listings[0].model_dump() if listings else None,
+        )
+        raise
 
 
 @router.get("/search", response_model=dict)

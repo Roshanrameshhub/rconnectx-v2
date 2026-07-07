@@ -5,7 +5,7 @@ from uuid import UUID
 from pydantic import BaseModel, EmailStr, Field
 
 
-UserRoleType = Literal["founder", "developer", "mentor", "student", "executive", "investor"]
+UserRoleType = Literal["founder", "developer", "mentor", "student", "executive", "investor", "institution"]
 
 
 class UserBase(BaseModel):
@@ -108,3 +108,8 @@ class UserRecommendation(BaseModel):
     match_factors: List[str] = []
     is_verified: bool = False
     is_connected: bool = False
+
+
+class UserDirectoryResponse(BaseModel):
+    users: List[UserRecommendation]
+    total: int
