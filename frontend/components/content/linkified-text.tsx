@@ -57,10 +57,13 @@ export function LinkifiedText({
   text,
   className,
 }: {
-  text: string
+  text?: string | null
   className?: string
 }) {
-  const tokens = useMemo(() => tokenize(text), [text])
+  const safeText = text?.trim() ? text : ''
+  const tokens = useMemo(() => tokenize(safeText), [safeText])
+
+  if (!safeText) return null
 
   return (
     <span className={className}>
