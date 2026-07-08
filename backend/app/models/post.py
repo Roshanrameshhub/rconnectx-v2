@@ -30,7 +30,7 @@ class Post(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), index=True)
     content: Mapped[str] = mapped_column(Text)
     post_type: Mapped[PostType] = mapped_column(Enum(PostType), default=PostType.text)
-    image_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    image_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
     media: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)
     hashtags: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)
     mentions: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)

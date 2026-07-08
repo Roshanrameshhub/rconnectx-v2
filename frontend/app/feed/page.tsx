@@ -99,6 +99,9 @@ import type { ApiUserRecommendation } from '@/lib/types/api'
 import { PollPost } from '@/components/feed/poll-post'
 import { FeedFilterSheet, type FeedPostTypeFilter } from '@/components/feed/feed-filter-sheet'
 import { CreatePostModal } from '@/components/feed/create-post-modal'
+import { EditPostModal } from '@/components/feed/edit-post-modal'
+import { ActionMenu } from '@/components/moderation/action-menu'
+import { getPostLink } from '@/lib/content-links'
 import {
   ProfileShareModal,
   getPostSharePayload,
@@ -318,32 +321,17 @@ export default function FeedPage() {
   const [viewerOpen, setViewerOpen] = useState(false)
   const [viewerImage, setViewerImage] = useState('')
   const [videoModal, setVideoModal] = useState<{ open: boolean; src: string }>({ open: false, src: '' })
-  const [deletePostTarget, setDeletePostTarget] = useState<FeedPostView | null>(null)
-  const [deletingPost, setDeletingPost] = useState(false)
+  const [editPostTarget, setEditPostTarget] = useState<FeedPostView | null>(null)
 
   const isAdmin = user?.platform_role === 'SUPER_ADMIN'
-  const canDeletePost = useCallback(
+  const canManagePost = useCallback(
     (post: FeedPostView) => {
       if (!user?.id) return false
       if (isAdmin) return true
-      return feedScope === 'my_posts' && post.author.id === user.id
+      return post.author.id === user.id
     },
-    [feedScope, isAdmin, user?.id]
+    [isAdmin, user?.id]
   )
-
-  const handleConfirmDeletePost = async () => {
-    if (!deletePostTarget) return
-    setDeletingPost(true)
-    try {
-      await postsAPI.deletePost(deletePostTarget.id)
-      setFeedPosts((prev) => prev.filter((p) => p.id !== deletePostTarget.id))
-      setDeletePostTarget(null)
-    } catch {
-      toast.error('Unable to delete post. Please try again.')
-    } finally {
-      setDeletingPost(false)
-    }
-  }
 
   // ── News tab state ──────────────────────────────────────────────
   const [activeCategory, setActiveCategory] = useState<NewsCategory | 'all'>('all')
@@ -997,18 +985,29 @@ export default function FeedPage() {
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ duration: 0.3, delay: Math.min(index * 0.03, 0.3) }}
                       >
-                        {canDeletePost(post) && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="absolute top-3 right-3 h-8 w-8 text-muted-foreground hover:text-destructive"
-                            aria-label="Delete post"
-                            onClick={() => setDeletePostTarget(post)}
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </Button>
-                        )}
+                        <div className="absolute top-3 right-3">
+                          <ActionMenu
+                            isOwner={canManagePost(post)}
+                            reportType="post"
+                            contentId={post.id}
+                            copyLink={getPostLink(post.id)}
+                            onEdit={
+                              canManagePost(post)
+                                ? () => setEditPostTarget(post)
+                                : undefined
+                            }
+                            onDelete={
+                              canManagePost(post)
+                                ? async () => {
+                                    await postsAPI.deletePost(post.id)
+                                    setFeedPosts((prev) => prev.filter((p) => p.id !== post.id))
+                                    toast.success('Post deleted')
+                                  }
+                                : undefined
+                            }
+                            className="h-8 w-8 text-muted-foreground"
+                          />
+                        </div>
                         <div className="flex items-start gap-3">
                           <Avatar className="w-10 h-10 shrink-0">
                             <AvatarImage src={getMediaUrl(post.author.avatar)} />
@@ -1138,32 +1137,20 @@ export default function FeedPage() {
                 onPosted={() => void refetchFeed()}
               />
 
-              <Dialog open={!!deletePostTarget} onOpenChange={(open) => !open && !deletingPost && setDeletePostTarget(null)}>
-                <DialogContent className="sm:max-w-md">
-                  <DialogHeader>
-                    <DialogTitle>Delete Post?</DialogTitle>
-                    <DialogDescription>This action cannot be undone.</DialogDescription>
-                  </DialogHeader>
-                  <DialogFooter className="gap-2 sm:gap-0">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => setDeletePostTarget(null)}
-                      disabled={deletingPost}
-                    >
-                      Cancel
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="destructive"
-                      onClick={() => void handleConfirmDeletePost()}
-                      disabled={deletingPost}
-                    >
-                      {deletingPost ? 'Deleting...' : 'Delete'}
-                    </Button>
-                  </DialogFooter>
-                </DialogContent>
-              </Dialog>
+              <EditPostModal
+                post={
+                  editPostTarget
+                    ? {
+                        id: editPostTarget.id,
+                        content: editPostTarget.content,
+                        media: editPostTarget.media,
+                      }
+                    : null
+                }
+                open={!!editPostTarget}
+                onOpenChange={(open) => !open && setEditPostTarget(null)}
+                onUpdated={() => void refetchFeed()}
+              />
 
               {sharePayload && (
                 <ProfileShareModal

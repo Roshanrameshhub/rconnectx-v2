@@ -50,6 +50,27 @@ async def resolve_reported_user_id(
             return UUID(content_id)
         except ValueError:
             return None
+    if report_type == ReportType.discussion.value:
+        from app.models.community import CommunityDiscussion
+        try:
+            discussion = await db.get(CommunityDiscussion, UUID(content_id))
+            return discussion.user_id if discussion else None
+        except ValueError:
+            return None
+    if report_type == ReportType.discussion_comment.value:
+        from app.models.community import DiscussionComment
+        try:
+            comment = await db.get(DiscussionComment, UUID(content_id))
+            return comment.user_id if comment else None
+        except ValueError:
+            return None
+    if report_type == ReportType.repost.value:
+        from app.models.bookmark import Repost
+        try:
+            repost = await db.get(Repost, UUID(content_id))
+            return repost.user_id if repost else None
+        except ValueError:
+            return None
     return None
 
 
@@ -78,6 +99,33 @@ async def get_content_preview(db: AsyncSession, report_type: str, content_id: st
                 if user.bio:
                     parts.append(user.bio[:200])
                 return " · ".join(parts)
+        except ValueError:
+            pass
+        return None
+    if report_type == ReportType.discussion.value:
+        from app.models.community import CommunityDiscussion
+        try:
+            discussion = await db.get(CommunityDiscussion, UUID(content_id))
+            if discussion:
+                return f"{discussion.title}\n{discussion.content[:250]}"
+        except ValueError:
+            pass
+        return None
+    if report_type == ReportType.discussion_comment.value:
+        from app.models.community import DiscussionComment
+        try:
+            comment = await db.get(DiscussionComment, UUID(content_id))
+            if comment and comment.content:
+                return comment.content[:300]
+        except ValueError:
+            pass
+        return None
+    if report_type == ReportType.repost.value:
+        from app.models.bookmark import Repost
+        try:
+            repost = await db.get(Repost, UUID(content_id))
+            if repost and repost.caption:
+                return repost.caption[:300]
         except ValueError:
             pass
         return None

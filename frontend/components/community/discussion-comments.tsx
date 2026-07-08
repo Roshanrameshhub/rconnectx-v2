@@ -9,15 +9,20 @@ import { Input } from '@/components/ui/input'
 import { CardSkeleton } from '@/components/ui/loading-skeleton'
 import { EmptyState } from '@/components/ui/empty-state'
 import { MediaUpload, getUploadedUrls, type UploadedMedia } from '@/components/ui/media-upload'
+import { ActionMenu } from '@/components/moderation/action-menu'
+import { InlineContentEditor } from '@/components/content/inline-content-editor'
 import { communitiesAPI } from '@/services/api'
 import type { ApiDiscussionComment } from '@/lib/types/api'
 import {
   useCommentOnDiscussion,
+  useDeleteDiscussionComment,
   useDiscussionComments,
   useReplyToDiscussionComment,
+  useUpdateDiscussionComment,
 } from '@/lib/hooks/api/use-communities'
 import { formatTimeAgo, getInitials } from '@/lib/utils/format'
 import { getMediaUrl } from '@/lib/config/api'
+import { getDiscussionCommentLink } from '@/lib/content-links'
 import { UserNameWithBadge } from '@/components/social/verified-badge'
 import { useAuthStore } from '@/lib/store'
 import { COMMUNITY_CARD, COMMUNITY_SECTION_TITLE } from '@/lib/community/layout'
@@ -60,6 +65,175 @@ function buildCommentBody(text: string, imageUrls: string[]): string {
   const images = imageUrls.map((url) => `![image](${url})`).join('\n')
   if (trimmed && images) return `${trimmed}\n${images}`
   return trimmed || images
+}
+
+interface DiscussionCommentItemProps {
+  comment: ApiDiscussionComment
+  discussionId: string
+  depth?: number
+  onReply?: (commentId: string) => void
+  replyOpen?: boolean
+  replyText?: string
+  onReplyTextChange?: (value: string) => void
+  onSubmitReply?: () => void
+  replyPending?: boolean
+  onLoadReplies?: () => void
+  replies?: ApiDiscussionComment[]
+  expandedReplies?: boolean
+  loadingReplies?: boolean
+}
+
+function DiscussionCommentItem({
+  comment,
+  discussionId,
+  depth = 0,
+  onReply,
+  replyOpen,
+  replyText,
+  onReplyTextChange,
+  onSubmitReply,
+  replyPending,
+  onLoadReplies,
+  replies,
+  expandedReplies,
+  loadingReplies,
+}: DiscussionCommentItemProps) {
+  const currentUser = useAuthStore((s) => s.user)
+  const updateMutation = useUpdateDiscussionComment(discussionId)
+  const deleteMutation = useDeleteDiscussionComment(discussionId)
+  const [editing, setEditing] = useState(false)
+
+  const isOwner = Boolean(currentUser?.id && comment.author?.id && currentUser.id === comment.author.id)
+  const isReply = depth > 0
+
+  const handleSaveEdit = async (content: string) => {
+    try {
+      await updateMutation.mutateAsync({ commentId: comment.id, content })
+      setEditing(false)
+      toast.success('Comment updated')
+    } catch {
+      toast.error('Could not update comment')
+    }
+  }
+
+  const handleDelete = async () => {
+    await deleteMutation.mutateAsync(comment.id)
+    toast.success('Comment deleted')
+  }
+
+  return (
+    <div
+      id={`comment-${comment.id}`}
+      className={`rounded-xl border border-border/40 bg-background/40 p-4 ${
+        comment.id.startsWith('temp-') ? 'opacity-70' : ''
+      } ${depth > 0 ? 'ml-6 mt-3 border-l-2 border-primary/20 pl-4' : ''}`}
+    >
+      <div className="flex gap-3">
+        <Avatar className={`${depth > 0 ? 'h-6 w-6' : 'h-8 w-8'} shrink-0`}>
+          <AvatarImage src={getMediaUrl(comment.author.avatar)} />
+          <AvatarFallback className="bg-primary/20 text-xs text-primary">
+            {getInitials(comment.author.name)}
+          </AvatarFallback>
+        </Avatar>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <UserNameWithBadge
+                name={comment.author.name}
+                role={comment.author.role}
+                verified={comment.author.is_verified}
+                className="text-sm font-medium"
+              />
+              <span className="text-xs text-muted-foreground">{formatTimeAgo(comment.created_at)}</span>
+            </div>
+            <ActionMenu
+              isOwner={isOwner}
+              reportType="discussion_comment"
+              contentId={comment.id}
+              copyLink={getDiscussionCommentLink(discussionId, comment.id)}
+              onEdit={isOwner ? () => setEditing(true) : undefined}
+              onDelete={isOwner ? handleDelete : undefined}
+              className="h-7 w-7 shrink-0"
+            />
+          </div>
+
+          <div className="mt-1.5">
+            {editing ? (
+              <InlineContentEditor
+                initialContent={comment.content}
+                saving={updateMutation.isPending}
+                onCancel={() => setEditing(false)}
+                onSave={handleSaveEdit}
+              />
+            ) : (
+              renderContent(comment.content)
+            )}
+          </div>
+
+          {!editing && (
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              {!isReply && onReply && (
+                <button
+                  type="button"
+                  onClick={() => onReply(comment.id)}
+                  className="text-xs text-muted-foreground hover:text-primary"
+                >
+                  Reply
+                </button>
+              )}
+              <button
+                type="button"
+                className="text-xs text-muted-foreground hover:text-primary"
+                onClick={() => toast.success('Reaction added')}
+              >
+                <Smile className="mr-1 inline h-3 w-3" />
+                Like
+              </button>
+              {!isReply && (comment.replies_count ?? 0) > 0 && !expandedReplies && onLoadReplies && (
+                <button
+                  type="button"
+                  onClick={onLoadReplies}
+                  disabled={loadingReplies}
+                  className="text-xs text-primary hover:underline disabled:opacity-60"
+                >
+                  {loadingReplies ? 'Loading...' : `View ${comment.replies_count} replies`}
+                </button>
+              )}
+            </div>
+          )}
+
+          {!isReply && replyOpen && onReplyTextChange && onSubmitReply && (
+            <div className="mt-3 flex gap-2">
+              <Input
+                placeholder="Write a reply..."
+                value={replyText ?? ''}
+                onChange={(e) => onReplyTextChange(e.target.value)}
+                className="h-9 bg-secondary/30 text-sm"
+              />
+              <Button
+                size="sm"
+                onClick={onSubmitReply}
+                disabled={replyPending || !replyText?.trim()}
+              >
+                Reply
+              </Button>
+            </div>
+          )}
+
+          {!isReply &&
+            expandedReplies &&
+            replies?.map((reply) => (
+              <DiscussionCommentItem
+                key={reply.id}
+                comment={reply}
+                discussionId={discussionId}
+                depth={1}
+              />
+            ))}
+        </div>
+      </div>
+    </div>
+  )
 }
 
 export function DiscussionComments({ discussionId }: DiscussionCommentsProps) {
@@ -223,120 +397,23 @@ export function DiscussionComments({ discussionId }: DiscussionCommentsProps) {
       )}
 
       {!isLoading &&
-        sortedComments.map((comment) => {
-          const isOwner = currentUser?.id === comment.author.id
-          return (
-            <div
-              key={comment.id}
-              className={`rounded-xl border border-border/40 bg-background/40 p-4 ${
-                comment.id.startsWith('temp-') ? 'opacity-70' : ''
-              }`}
-            >
-              <div className="flex gap-3">
-                <Avatar className="h-8 w-8 shrink-0">
-                  <AvatarImage src={getMediaUrl(comment.author.avatar)} />
-                  <AvatarFallback className="bg-primary/20 text-xs text-primary">
-                    {getInitials(comment.author.name)}
-                  </AvatarFallback>
-                </Avatar>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <UserNameWithBadge
-                      name={comment.author.name}
-                      role={comment.author.role}
-                      verified={comment.author.is_verified}
-                      className="text-sm font-medium"
-                    />
-                    <span className="text-xs text-muted-foreground">{formatTimeAgo(comment.created_at)}</span>
-                  </div>
-                  <div className="mt-1.5">{renderContent(comment.content)}</div>
-                  <div className="mt-2 flex flex-wrap items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setReplyTo(replyTo === comment.id ? null : comment.id)}
-                      className="text-xs text-muted-foreground hover:text-primary"
-                    >
-                      Reply
-                    </button>
-                    <button
-                      type="button"
-                      className="text-xs text-muted-foreground hover:text-primary"
-                      onClick={() => toast.success('Reaction added')}
-                    >
-                      <Smile className="mr-1 inline h-3 w-3" />
-                      Like
-                    </button>
-                    {isOwner && (
-                      <button
-                        type="button"
-                        className="text-xs text-muted-foreground"
-                        onClick={() => toast.info('Editing is not available yet')}
-                      >
-                        Edit
-                      </button>
-                    )}
-                    {isOwner && (
-                      <button
-                        type="button"
-                        className="text-xs text-destructive/80"
-                        onClick={() => toast.info('Deleting is not available yet')}
-                      >
-                        Delete
-                      </button>
-                    )}
-                    {(comment.replies_count ?? 0) > 0 && !expandedReplies[comment.id] && (
-                      <button
-                        type="button"
-                        onClick={() => loadReplies(comment.id)}
-                        disabled={loadingReplies[comment.id]}
-                        className="text-xs text-primary hover:underline disabled:opacity-60"
-                      >
-                        {loadingReplies[comment.id] ? 'Loading...' : `View ${comment.replies_count} replies`}
-                      </button>
-                    )}
-                  </div>
-
-                  {replyTo === comment.id && (
-                    <div className="mt-3 flex gap-2">
-                      <Input
-                        placeholder="Write a reply..."
-                        value={replyText}
-                        onChange={(e) => setReplyText(e.target.value)}
-                        className="h-9 bg-secondary/30 text-sm"
-                      />
-                      <Button
-                        size="sm"
-                        onClick={() => handleSubmitReply(comment.id)}
-                        disabled={replyMutation.isPending || !replyText.trim()}
-                      >
-                        Reply
-                      </Button>
-                    </div>
-                  )}
-
-                  {expandedReplies[comment.id] &&
-                    (replies[comment.id] || []).map((reply) => (
-                      <div key={reply.id} className="ml-6 mt-3 flex gap-3 border-l-2 border-primary/20 pl-4">
-                        <Avatar className="h-6 w-6 shrink-0">
-                          <AvatarImage src={getMediaUrl(reply.author.avatar)} />
-                          <AvatarFallback className="bg-primary/20 text-[10px] text-primary">
-                            {getInitials(reply.author.name)}
-                          </AvatarFallback>
-                        </Avatar>
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs font-medium">{reply.author.name}</span>
-                            <span className="text-xs text-muted-foreground">{formatTimeAgo(reply.created_at)}</span>
-                          </div>
-                          <div className="mt-1">{renderContent(reply.content)}</div>
-                        </div>
-                      </div>
-                    ))}
-                </div>
-              </div>
-            </div>
-          )
-        })}
+        sortedComments.map((comment) => (
+          <DiscussionCommentItem
+            key={comment.id}
+            comment={comment}
+            discussionId={discussionId}
+            onReply={(id) => setReplyTo(replyTo === id ? null : id)}
+            replyOpen={replyTo === comment.id}
+            replyText={replyText}
+            onReplyTextChange={setReplyText}
+            onSubmitReply={() => void handleSubmitReply(comment.id)}
+            replyPending={replyMutation.isPending}
+            onLoadReplies={() => void loadReplies(comment.id)}
+            replies={replies[comment.id]}
+            expandedReplies={expandedReplies[comment.id]}
+            loadingReplies={loadingReplies[comment.id]}
+          />
+        ))}
     </div>
   )
 }

@@ -91,6 +91,15 @@ async def _apply_schema_patches(conn) -> None:
         text("ALTER TABLE posts ADD COLUMN IF NOT EXISTS opportunity_details JSONB")
     )
     await conn.execute(
+        text("ALTER TABLE posts ADD COLUMN IF NOT EXISTS image_url VARCHAR(2048)")
+    )
+    await conn.execute(
+        text(
+            "ALTER TABLE posts ALTER COLUMN image_url TYPE VARCHAR(2048) "
+            "USING left(image_url, 2048)"
+        )
+    )
+    await conn.execute(
         text("ALTER TABLE posts ADD COLUMN IF NOT EXISTS poll_details JSONB")
     )
     await conn.execute(

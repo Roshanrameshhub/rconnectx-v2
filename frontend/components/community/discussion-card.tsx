@@ -1,33 +1,37 @@
 'use client'
 
+import { useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { motion } from 'framer-motion'
 import {
   Bookmark,
   BookmarkCheck,
   ChevronUp,
   Eye,
-  Flag,
   MessageCircle,
-  MoreHorizontal,
   Pin,
   Share2,
 } from 'lucide-react'
-import { useState } from 'react'
 import { toast } from 'sonner'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import { ReportModal } from '@/components/moderation/report-modal'
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import { ActionMenu } from '@/components/moderation/action-menu'
 import { UserNameWithBadge } from '@/components/social/verified-badge'
 import { highlightSearchText } from '@/components/community/community-search'
 import { COMMUNITY_CARD, COMMUNITY_CARD_TITLE, COMMUNITY_META } from '@/lib/community/layout'
-import { copyDiscussionLink } from '@/lib/community/share-discussion'
+import { getDiscussionLink } from '@/lib/content-links'
+import { useAuthStore } from '@/lib/store'
+import { useDeleteDiscussion, useUpdateDiscussion } from '@/lib/hooks/api/use-communities'
 import type { ApiDiscussion } from '@/lib/types/api'
 import { formatTimeAgo, getInitials } from '@/lib/utils/format'
 import { getMediaUrl } from '@/lib/config/api'
@@ -75,12 +79,19 @@ export function DiscussionCard({
   onShare,
   likePending = false,
 }: DiscussionCardProps) {
+  const router = useRouter()
+  const currentUser = useAuthStore((s) => s.user)
+  const updateDiscussion = useUpdateDiscussion()
+  const deleteDiscussion = useDeleteDiscussion()
   const [bookmarked, setBookmarked] = useState(() => readIds(BOOKMARK_KEY).has(discussion.id))
-  const [reportOpen, setReportOpen] = useState(false)
+  const [editOpen, setEditOpen] = useState(false)
+  const [editTitle, setEditTitle] = useState(discussion.title)
+  const [editContent, setEditContent] = useState(discussion.content)
 
   const detailHref = `/communities/discussions/${discussion.id}`
   const liked = Boolean(discussion.liked)
   const likesCount = discussion.likes_count ?? 0
+  const isOwner = currentUser?.id === discussion.author?.id
 
   const handleLike = () => onLike(discussion.id)
   const handleShare = () => onShare(discussion)
@@ -89,6 +100,31 @@ export function DiscussionCard({
     const added = toggleId(BOOKMARK_KEY, discussion.id)
     setBookmarked(added)
     toast.success(added ? 'Discussion saved' : 'Removed from saved')
+  }
+
+  const handleSaveEdit = async () => {
+    if (!editTitle.trim() || !editContent.trim()) return
+    try {
+      await updateDiscussion.mutateAsync({
+        discussionId: discussion.id,
+        data: { title: editTitle.trim(), content: editContent.trim() },
+      })
+      setEditOpen(false)
+      toast.success('Discussion updated')
+    } catch {
+      toast.error('Could not update discussion')
+    }
+  }
+
+  const handleDelete = async () => {
+    try {
+      await deleteDiscussion.mutateAsync(discussion.id)
+      toast.success('Discussion deleted')
+      router.refresh()
+    } catch {
+      toast.error('Could not delete discussion')
+      throw new Error('delete failed')
+    }
   }
 
   return (
@@ -193,33 +229,44 @@ export function DiscussionCard({
                   <Bookmark className="h-3.5 w-3.5" />
                 )}
               </Button>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button type="button" variant="ghost" size="sm" className="h-8 w-8 p-0">
-                    <MoreHorizontal className="h-3.5 w-3.5" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem onClick={() => void copyDiscussionLink(discussion.id)}>
-                    Copy link
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setReportOpen(true)}>
-                    <Flag className="mr-2 h-3.5 w-3.5" /> Report
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <ActionMenu
+                isOwner={isOwner}
+                reportType="discussion"
+                contentId={discussion.id}
+                copyLink={getDiscussionLink(discussion.id)}
+                onEdit={isOwner ? () => setEditOpen(true) : undefined}
+                onDelete={isOwner ? handleDelete : undefined}
+                className="h-8 w-8"
+              />
             </div>
           </div>
         </div>
       </motion.article>
 
-      <ReportModal
-        open={reportOpen}
-        onOpenChange={setReportOpen}
-        reportType="post"
-        contentId={discussion.id}
-        title="Report Discussion"
-      />
+      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit discussion</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <Input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} placeholder="Title" />
+            <Textarea
+              value={editContent}
+              onChange={(e) => setEditContent(e.target.value)}
+              rows={6}
+              placeholder="Content"
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditOpen(false)}>
+              Cancel
+            </Button>
+            <Button onClick={() => void handleSaveEdit()} disabled={updateDiscussion.isPending}>
+              {updateDiscussion.isPending ? 'Saving...' : 'Save'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   )
 }

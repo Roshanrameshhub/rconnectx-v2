@@ -1,6 +1,7 @@
 'use client'
 
 import { use, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { Pin } from 'lucide-react'
 import { toast } from 'sonner'
 import { AppShell } from '@/components/layout/app-shell'
@@ -11,8 +12,8 @@ import { CommunityPageHeader } from '@/components/community/community-page-heade
 import { CommunityErrorCard } from '@/components/community/community-error-card'
 import { DiscussionActionBar } from '@/components/community/discussion-action-bar'
 import { DiscussionComments } from '@/components/community/discussion-comments'
-import { UserNameWithBadge } from '@/components/social/verified-badge'
-import { ReportModal } from '@/components/moderation/report-modal'
+import { ActionMenu } from '@/components/moderation/action-menu'
+import { getDiscussionLink } from '@/lib/content-links'
 import { COMMUNITY_CARD, COMMUNITY_CONTAINER, COMMUNITY_STACK } from '@/lib/community/layout'
 import { copyDiscussionLink, shareDiscussionLink } from '@/lib/community/share-discussion'
 import { useProtectedRoute } from '@/lib/hooks/use-protected-route'
@@ -20,17 +21,36 @@ import {
   useDiscussion,
   useLikeDiscussion,
   useShareDiscussion,
+  useDeleteDiscussion,
+  useUpdateDiscussion,
 } from '@/lib/hooks/api/use-communities'
+import { useAuthStore } from '@/lib/store'
 import { formatTimeAgo, getInitials } from '@/lib/utils/format'
 import { getMediaUrl } from '@/lib/config/api'
+import { UserNameWithBadge } from '@/components/social/verified-badge'
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 
 export default function DiscussionDetailPage({ params }: { params: Promise<{ id: string }> }) {
   useProtectedRoute()
   const { id } = use(params)
+  const router = useRouter()
+  const currentUser = useAuthStore((s) => s.user)
   const { data: discussion, isLoading, isError, refetch } = useDiscussion(id)
   const likeDiscussion = useLikeDiscussion()
   const shareDiscussion = useShareDiscussion()
-  const [reportOpen, setReportOpen] = useState(false)
+  const updateDiscussion = useUpdateDiscussion()
+  const deleteDiscussion = useDeleteDiscussion()
+  const [editOpen, setEditOpen] = useState(false)
+  const [editTitle, setEditTitle] = useState('')
+  const [editContent, setEditContent] = useState('')
 
   const handleLike = async () => {
     try {
@@ -57,6 +77,41 @@ export default function DiscussionDetailPage({ params }: { params: Promise<{ id:
       await copyDiscussionLink(id)
     } catch {
       toast.error('Could not copy link')
+    }
+  }
+
+  const isOwner = currentUser?.id === discussion?.author?.id
+
+  const openEdit = () => {
+    if (!discussion) return
+    setEditTitle(discussion.title)
+    setEditContent(discussion.content)
+    setEditOpen(true)
+  }
+
+  const handleSaveEdit = async () => {
+    if (!editTitle.trim() || !editContent.trim()) return
+    try {
+      await updateDiscussion.mutateAsync({
+        discussionId: id,
+        data: { title: editTitle.trim(), content: editContent.trim() },
+      })
+      setEditOpen(false)
+      toast.success('Discussion updated')
+      refetch()
+    } catch {
+      toast.error('Could not update discussion')
+    }
+  }
+
+  const handleDelete = async () => {
+    try {
+      await deleteDiscussion.mutateAsync(id)
+      toast.success('Discussion deleted')
+      router.push(`/communities/${discussion?.community_id ?? '/community'}`)
+    } catch {
+      toast.error('Could not delete discussion')
+      throw new Error('delete failed')
     }
   }
 
@@ -106,7 +161,17 @@ export default function DiscussionDetailPage({ params }: { params: Promise<{ id:
           breadcrumbs={breadcrumbs}
         />
 
-        <article className={`${COMMUNITY_CARD} space-y-5`}>
+        <article className={`${COMMUNITY_CARD} space-y-5 relative`}>
+          <div className="absolute top-4 right-4">
+            <ActionMenu
+              isOwner={isOwner}
+              reportType="discussion"
+              contentId={id}
+              copyLink={getDiscussionLink(id)}
+              onEdit={isOwner ? openEdit : undefined}
+              onDelete={isOwner ? handleDelete : undefined}
+            />
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             {discussion.is_pinned && (
               <span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-medium text-primary">
@@ -157,12 +222,6 @@ export default function DiscussionDetailPage({ params }: { params: Promise<{ id:
               showCopyLink
             />
           </div>
-
-          <div className="flex justify-end">
-            <Button variant="ghost" size="sm" className="text-xs text-muted-foreground" onClick={() => setReportOpen(true)}>
-              Report discussion
-            </Button>
-          </div>
         </article>
 
         <section id="comments" className={COMMUNITY_CARD}>
@@ -186,13 +245,23 @@ export default function DiscussionDetailPage({ params }: { params: Promise<{ id:
         />
       </div>
 
-      <ReportModal
-        open={reportOpen}
-        onOpenChange={setReportOpen}
-        reportType="post"
-        contentId={id}
-        title="Report Discussion"
-      />
+      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit discussion</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <Input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} placeholder="Title" />
+            <Textarea value={editContent} onChange={(e) => setEditContent(e.target.value)} rows={8} />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditOpen(false)}>Cancel</Button>
+            <Button onClick={() => void handleSaveEdit()} disabled={updateDiscussion.isPending}>
+              {updateDiscussion.isPending ? 'Saving...' : 'Save'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </AppShell>
   )
 }

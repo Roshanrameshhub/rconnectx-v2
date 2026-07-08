@@ -33,7 +33,10 @@ class ReportType(str, enum.Enum):
     post = "post"
     ecosystem_post = "ecosystem_post"
     comment = "comment"
+    discussion = "discussion"
+    discussion_comment = "discussion_comment"
     profile = "profile"
+    repost = "repost"
 
 
 class ReportReason(str, enum.Enum):

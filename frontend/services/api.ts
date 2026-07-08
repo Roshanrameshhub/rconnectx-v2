@@ -204,6 +204,11 @@ export const searchAPI = {
 
 export const usersAPI = {
   getProfile: (id: string) => api.get(`/users/${id}`),
+  getStats: (id: string) => api.get(`/users/${id}/stats`),
+  getPosts: (id: string, page = 1, limit = 20) =>
+    api.get(`/users/${id}/posts?page=${page}&limit=${limit}`),
+  getActivity: (id: string, limit = 10) => api.get(`/users/${id}/activity?limit=${limit}`),
+  getMutualConnections: (id: string) => api.get(`/users/${id}/mutual-connections`),
   updateProfile: (id: string, data: Record<string, unknown>) =>
     api.patch(`/users/${id}`, data),
   getRecommendations: (roles?: string[], country?: string, limit = 5) => {
@@ -362,6 +367,14 @@ export const communitiesAPI = {
     api.post(`/communities/discussion-comments/${commentId}/replies`, { content }),
   getDiscussionCommentReplies: (commentId: string, page = 1, limit = 10) =>
     api.get(`/communities/discussion-comments/${commentId}/replies?page=${page}&limit=${limit}`),
+  updateDiscussionComment: (commentId: string, content: string) =>
+    api.patch(`/communities/discussion-comments/${commentId}`, { content }),
+  deleteDiscussionComment: (commentId: string) =>
+    api.delete(`/communities/discussion-comments/${commentId}`),
+  updateDiscussion: (discussionId: string, data: { title?: string; content?: string }) =>
+    api.patch(`/communities/discussions/${discussionId}`, data),
+  deleteDiscussion: (discussionId: string) =>
+    api.delete(`/communities/discussions/${discussionId}`),
 }
 
 export const teamsAPI = {

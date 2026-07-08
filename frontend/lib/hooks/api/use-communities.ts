@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { communitiesAPI } from '@/services/api'
 import type { ApiCommunity, ApiDiscussion, ApiDiscussionComment } from '@/lib/types/api'
+import { useAuthStore } from '@/lib/store'
 
 function patchCommunityMembership(community: ApiCommunity, isMember: boolean): ApiCommunity {
   const wasMember = Boolean(community.is_member)
@@ -341,14 +342,15 @@ export function useCommentOnDiscussion(discussionId: string) {
         'recent',
       ])
 
+      const me = useAuthStore.getState().user
       const optimisticComment: ApiDiscussionComment = {
         id: `temp-${Date.now()}`,
         content,
         created_at: new Date().toISOString(),
         author: {
-          id: 'me',
-          name: 'You',
-          role: 'user',
+          id: me?.id ?? 'me',
+          name: me?.name ?? 'You',
+          role: me?.role ?? 'user',
         },
         replies_count: 0,
       }
@@ -388,6 +390,105 @@ export function useReplyToDiscussionComment(discussionId: string) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['discussions', discussionId, 'comments'] })
       qc.invalidateQueries({ queryKey: ['discussions', discussionId] })
+      qc.invalidateQueries({ queryKey: ['community-feed'] })
+    },
+  })
+}
+
+function patchDiscussionCommentInList(
+  list: ApiDiscussionComment[] | undefined,
+  commentId: string,
+  patch: (c: ApiDiscussionComment) => ApiDiscussionComment
+): ApiDiscussionComment[] | undefined {
+  if (!list) return list
+  return list.map((c) => (c.id === commentId ? patch(c) : c))
+}
+
+export function useUpdateDiscussionComment(discussionId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ commentId, content }: { commentId: string; content: string }) =>
+      communitiesAPI.updateDiscussionComment(commentId, content),
+    onMutate: async ({ commentId, content }) => {
+      await qc.cancelQueries({ queryKey: ['discussions', discussionId, 'comments'] })
+      const previous = qc.getQueriesData<ApiDiscussionComment[]>({
+        queryKey: ['discussions', discussionId, 'comments'],
+      })
+      qc.setQueriesData<ApiDiscussionComment[]>(
+        { queryKey: ['discussions', discussionId, 'comments'] },
+        (current) => patchDiscussionCommentInList(current, commentId, (c) => ({ ...c, content }))
+      )
+      return { previous }
+    },
+    onError: (_err, _vars, context) => {
+      context?.previous?.forEach(([key, data]) => {
+        qc.setQueryData(key, data)
+      })
+    },
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ['discussions', discussionId, 'comments'] })
+    },
+  })
+}
+
+export function useDeleteDiscussionComment(discussionId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (commentId: string) => communitiesAPI.deleteDiscussionComment(commentId),
+    onMutate: async (commentId) => {
+      await qc.cancelQueries({ queryKey: ['discussions', discussionId, 'comments'] })
+      const previous = qc.getQueriesData<ApiDiscussionComment[]>({
+        queryKey: ['discussions', discussionId, 'comments'],
+      })
+      qc.setQueriesData<ApiDiscussionComment[]>(
+        { queryKey: ['discussions', discussionId, 'comments'] },
+        (current) => current?.filter((c) => c.id !== commentId)
+      )
+      qc.setQueryData<ApiDiscussion>(['discussions', discussionId], (current) =>
+        current
+          ? { ...current, comments_count: Math.max(0, (current.comments_count ?? 1) - 1) }
+          : current
+      )
+      return { previous }
+    },
+    onError: (_err, _vars, context) => {
+      context?.previous?.forEach(([key, data]) => {
+        qc.setQueryData(key, data)
+      })
+    },
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ['discussions', discussionId, 'comments'] })
+      qc.invalidateQueries({ queryKey: ['discussions', discussionId] })
+      qc.invalidateQueries({ queryKey: ['community-feed'] })
+    },
+  })
+}
+
+export function useUpdateDiscussion() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({
+      discussionId,
+      data,
+    }: {
+      discussionId: string
+      data: { title?: string; content?: string }
+    }) => communitiesAPI.updateDiscussion(discussionId, data),
+    onSuccess: (_data, { discussionId }) => {
+      qc.invalidateQueries({ queryKey: ['discussions', discussionId] })
+      qc.invalidateQueries({ queryKey: ['communities'] })
+      qc.invalidateQueries({ queryKey: ['community-feed'] })
+    },
+  })
+}
+
+export function useDeleteDiscussion() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (discussionId: string) => communitiesAPI.deleteDiscussion(discussionId),
+    onSuccess: (_data, discussionId) => {
+      qc.removeQueries({ queryKey: ['discussions', discussionId] })
+      qc.invalidateQueries({ queryKey: ['communities'] })
       qc.invalidateQueries({ queryKey: ['community-feed'] })
     },
   })

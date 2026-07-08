@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -13,12 +13,9 @@ import {
 } from '@/components/ui/dialog'
 import { ImageUploader } from '@/components/social/image-uploader'
 import { postsAPI } from '@/services/api'
-import { POST_TYPE_LABELS } from '@/lib/mappers/posts'
+import { useAuthStore } from '@/lib/store'
+import { feedPostTypesForRole, normalizeFeedPostType } from '@/lib/feed/post-create'
 import { toast } from 'sonner'
-
-const createPostTypes = ['text', 'startup_update', 'funding', 'product_launch', 'poll', 'event'] as const
-
-type CreatePostType = (typeof createPostTypes)[number]
 
 interface CreatePostModalProps {
   open: boolean
@@ -34,7 +31,9 @@ function emptyPollOptions() {
 }
 
 export function CreatePostModal({ open, onOpenChange, onPosted }: CreatePostModalProps) {
-  const [postType, setPostType] = useState<CreatePostType>('text')
+  const userRole = useAuthStore((s) => s.user?.role)
+  const postTypeOptions = useMemo(() => feedPostTypesForRole(userRole), [userRole])
+  const [postType, setPostType] = useState('text')
   const [postContent, setPostContent] = useState('')
   const [pollOptions, setPollOptions] = useState(emptyPollOptions)
   const [uploadedMedia, setUploadedMedia] = useState<string[]>([])
@@ -47,33 +46,54 @@ export function CreatePostModal({ open, onOpenChange, onPosted }: CreatePostModa
     setUploadedMedia([])
   }
 
+  useEffect(() => {
+    if (!open) return
+    resetForm()
+    setPostType(normalizeFeedPostType(userRole, 'text'))
+  }, [open, userRole])
+
+  const canSubmit =
+    postType === 'poll'
+      ? postContent.trim().length > 0
+      : Boolean(postContent.trim() || uploadedMedia.length > 0)
+
   const handleClose = (next: boolean) => {
-    if (!submitting) onOpenChange(next)
+    if (!submitting) {
+      if (!next) resetForm()
+      onOpenChange(next)
+    }
   }
 
   const handleSubmit = async () => {
-    if (!postContent.trim()) return
-    if (postType === 'poll') {
-      const options = pollOptions
-        .filter((o) => o.text.trim())
-        .map((o) => ({ id: o.id, text: o.text.trim() }))
+    const content = postContent.trim()
+    const resolvedType = normalizeFeedPostType(userRole, postType)
+
+    if (resolvedType === 'poll') {
+      if (!content) {
+        toast.error('Add a question for your poll')
+        return
+      }
+      const options = pollOptions.filter((o) => o.text.trim()).map((o) => ({ id: o.id, text: o.text.trim() }))
       if (options.length < 2) {
         toast.error('Add at least 2 poll options')
         return
       }
+    } else if (!content && uploadedMedia.length === 0) {
+      toast.error('Add text or an image to post')
+      return
     }
 
     setSubmitting(true)
     try {
       const options =
-        postType === 'poll'
+        resolvedType === 'poll'
           ? pollOptions.filter((o) => o.text.trim()).map((o) => ({ id: o.id, text: o.text.trim() }))
           : undefined
 
       await postsAPI.createPost({
-        content: postContent.trim(),
+        content: content,
         media: uploadedMedia,
-        post_type: postType,
+        post_type: normalizeFeedPostType(userRole, postType),
         poll_details: options ? { options } : undefined,
       })
 
@@ -99,17 +119,19 @@ export function CreatePostModal({ open, onOpenChange, onPosted }: CreatePostModa
         </DialogHeader>
 
         <div className="space-y-3 pt-1">
-          <select
-            value={postType}
-            onChange={(e) => setPostType(e.target.value as CreatePostType)}
-            className="w-full h-9 text-sm rounded-md border border-border/50 bg-secondary/30 px-2 text-foreground"
-          >
-            {createPostTypes.map((type) => (
-              <option key={type} value={type}>
-                {POST_TYPE_LABELS[type] || type.replace('_', ' ')}
-              </option>
-            ))}
-          </select>
+          {postTypeOptions.length > 1 && (
+            <select
+              value={postType}
+              onChange={(e) => setPostType(e.target.value)}
+              className="w-full h-9 text-sm rounded-md border border-border/50 bg-secondary/30 px-2 text-foreground"
+            >
+              {postTypeOptions.map((type) => (
+                <option key={type.id} value={type.id}>
+                  {type.label}
+                </option>
+              ))}
+            </select>
+          )}
 
           <Textarea
             placeholder={
@@ -169,7 +191,11 @@ export function CreatePostModal({ open, onOpenChange, onPosted }: CreatePostModa
           )}
 
           {postType !== 'poll' && (
-            <ImageUploader onUpload={setUploadedMedia} maxFiles={5} maxSizeMB={5} />
+            <ImageUploader
+              onUpload={(urls) => setUploadedMedia((prev) => [...prev, ...urls])}
+              maxFiles={5}
+              maxSizeMB={5}
+            />
           )}
 
           <div className="flex justify-end gap-2 pt-2">
@@ -178,7 +204,7 @@ export function CreatePostModal({ open, onOpenChange, onPosted }: CreatePostModa
             </Button>
             <Button
               className="glow-primary"
-              disabled={!postContent.trim() || submitting}
+              disabled={!canSubmit || submitting}
               onClick={() => void handleSubmit()}
             >
               {submitting ? 'Posting...' : 'Post'}

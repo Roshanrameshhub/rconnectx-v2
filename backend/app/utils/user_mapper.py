@@ -1,5 +1,20 @@
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.schemas.user import UserPublic, UserResponse
+
+VALID_PUBLIC_ROLES = {
+    "founder",
+    "developer",
+    "mentor",
+    "student",
+    "executive",
+    "investor",
+    "institution",
+}
+
+
+def _safe_role_value(user: User) -> str:
+    raw = user.role.value if hasattr(user.role, "value") else str(user.role)
+    return raw if raw in VALID_PUBLIC_ROLES else "developer"
 
 
 def to_user_response(user: User) -> UserResponse:
@@ -10,7 +25,7 @@ def to_user_response(user: User) -> UserResponse:
         bio=user.bio,
         skills=user.skills or [],
         avatar=user.profile_image,
-        role=user.role.value if hasattr(user.role, "value") else user.role,
+        role=_safe_role_value(user),
         platform_role=getattr(user, "platform_role", None) or "USER",
         is_verified=bool(getattr(user, "is_verified", False)),
         last_active_at=getattr(user, "last_active_at", None),
@@ -36,7 +51,7 @@ def to_user_public(user: User, include_email: bool = False) -> UserPublic:
         bio=user.bio,
         skills=user.skills or [],
         avatar=user.profile_image,
-        role=user.role.value if hasattr(user.role, "value") else user.role,
+        role=_safe_role_value(user),
         is_verified=bool(getattr(user, "is_verified", False)),
         github_username=user.github_username,
         created_at=user.created_at,

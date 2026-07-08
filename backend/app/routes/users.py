@@ -15,6 +15,8 @@ from app.models.connection import Connection, ConnectionStatus
 from app.models.follow import Follow
 from app.models.user import User, UserRole
 from app.models.notification import Notification
+from app.models.post import Post
+from app.models.community import community_members
 from app.schemas.user import UserDirectoryResponse, UserPublic, UserRecommendation, UserUpdate
 from app.schemas.auth import MessageResponse
 from app.utils.user_mapper import to_user_public, to_user_response
@@ -451,6 +453,153 @@ async def get_user(user_id: UUID, db: AsyncSession = Depends(get_db)):
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
     return {"user": to_user_public(user, include_email=True)}
+
+
+@router.get("/{user_id}/stats", response_model=dict)
+async def get_user_stats(user_id: UUID, db: AsyncSession = Depends(get_db)):
+    user = await db.get(User, user_id)
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+
+    conn_count = await db.execute(
+        select(func.count()).select_from(Connection).where(
+            Connection.status == ConnectionStatus.accepted,
+            or_(Connection.sender_id == user_id, Connection.receiver_id == user_id),
+        )
+    )
+    posts_count = await db.execute(select(func.count()).select_from(Post).where(Post.user_id == user_id))
+    comm_count = await db.execute(
+        select(func.count()).select_from(community_members).where(community_members.c.user_id == user_id)
+    )
+    followers_count = await db.execute(
+        select(func.count()).select_from(Follow).where(Follow.followee_id == user_id)
+    )
+    following_count = await db.execute(
+        select(func.count()).select_from(Follow).where(Follow.follower_id == user_id)
+    )
+
+    return {
+        "stats": {
+            "connections": conn_count.scalar() or 0,
+            "posts": posts_count.scalar() or 0,
+            "communities": comm_count.scalar() or 0,
+            "followers": followers_count.scalar() or 0,
+            "following": following_count.scalar() or 0,
+        }
+    }
+
+
+@router.get("/{user_id}/posts", response_model=dict)
+async def get_user_posts(
+    user_id: UUID,
+    page: int = Query(1, ge=1),
+    limit: int = Query(20, ge=1, le=50),
+    db: AsyncSession = Depends(get_db),
+):
+    user = await db.get(User, user_id)
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+
+    from sqlalchemy.orm import selectinload
+    from app.routes.posts import _build_feed_responses
+
+    offset = (page - 1) * limit
+    result = await db.execute(
+        select(Post)
+        .options(selectinload(Post.author))
+        .where(Post.user_id == user_id)
+        .order_by(Post.created_at.desc())
+        .offset(offset)
+        .limit(limit)
+    )
+    posts = result.scalars().all()
+    total_result = await db.execute(select(func.count()).select_from(Post).where(Post.user_id == user_id))
+    total = total_result.scalar() or 0
+    responses = await _build_feed_responses(db, posts, None)
+
+    return {
+        "posts": responses,
+        "page": page,
+        "limit": limit,
+        "total": total,
+        "has_more": (offset + limit) < total,
+    }
+
+
+@router.get("/{user_id}/activity", response_model=dict)
+async def get_user_activity(
+    user_id: UUID,
+    limit: int = Query(10, ge=1, le=30),
+    db: AsyncSession = Depends(get_db),
+):
+    user = await db.get(User, user_id)
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+
+    from app.services.user_activity_service import fetch_user_recent_activity
+
+    items = await fetch_user_recent_activity(db, user_id, limit=limit)
+    return {
+        "activity": [
+            {
+                "id": item.id,
+                "type": item.type,
+                "title": item.title,
+                "description": item.description,
+                "occurred_at": item.occurred_at.isoformat(),
+                "link": item.link,
+            }
+            for item in items
+        ]
+    }
+
+
+@router.get("/{user_id}/mutual-connections", response_model=dict)
+async def get_mutual_connections(
+    user_id: UUID,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+):
+    if current_user.id == user_id:
+        return {"connections": []}
+
+    target = await db.get(User, user_id)
+    if not target:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+
+    my_conns = await db.execute(
+        select(Connection).where(
+            Connection.status == ConnectionStatus.accepted,
+            or_(Connection.sender_id == current_user.id, Connection.receiver_id == current_user.id),
+        )
+    )
+    my_peer_ids = set()
+    for conn in my_conns.scalars().all():
+        peer = conn.receiver_id if conn.sender_id == current_user.id else conn.sender_id
+        my_peer_ids.add(peer)
+
+    their_conns = await db.execute(
+        select(Connection).where(
+            Connection.status == ConnectionStatus.accepted,
+            or_(Connection.sender_id == user_id, Connection.receiver_id == user_id),
+        )
+    )
+    mutual_ids: list[UUID] = []
+    for conn in their_conns.scalars().all():
+        peer = conn.receiver_id if conn.sender_id == user_id else conn.sender_id
+        if peer in my_peer_ids:
+            mutual_ids.append(peer)
+
+    if not mutual_ids:
+        return {"connections": []}
+
+    users_result = await db.execute(select(User).where(User.id.in_(mutual_ids)).limit(10))
+    return {
+        "connections": [
+            to_user_public(u)
+            for u in users_result.scalars().all()
+        ]
+    }
 
 
 @router.patch("/{user_id}", response_model=dict)

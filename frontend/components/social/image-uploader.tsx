@@ -66,7 +66,8 @@ export function ImageUploader({ onUpload, maxFiles = 5, maxSizeMB = 5 }: ImageUp
     setIsLoading(true)
     try {
       const response = await uploadAPI.uploadImages(validatedFiles)
-      onUpload?.(response.data.urls)
+      const urls = response.data.urls ?? []
+      onUpload?.(urls)
     } catch (err) {
       setError('Upload failed. Please try again.')
       console.error(err)

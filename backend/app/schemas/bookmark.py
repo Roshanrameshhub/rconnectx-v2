@@ -28,3 +28,7 @@ class BookmarkResponse(BaseModel):
 class RepostCreate(BaseModel):
     post_id: UUID
     caption: str | None = None
+
+
+class RepostUpdate(BaseModel):
+    caption: str | None = None

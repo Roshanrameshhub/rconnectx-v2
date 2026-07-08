@@ -9,7 +9,7 @@ from app.database import get_db
 from app.dependencies.auth import CurrentUser
 from app.models.post import Post
 from app.models.bookmark import Bookmark, Repost
-from app.schemas.bookmark import BookmarkResponse, RepostResponse, RepostCreate
+from app.schemas.bookmark import BookmarkResponse, RepostResponse, RepostCreate, RepostUpdate
 from app.schemas.post import PostResponse
 
 router = APIRouter(prefix="/bookmarks", tags=["Bookmarks"])
@@ -128,3 +128,41 @@ async def get_reposts(
     )
     reposts = result.scalars().all()
     return reposts
+
+
+@router.patch("/reposts/{repost_id}", response_model=dict)
+async def update_repost(
+    repost_id: UUID,
+    body: RepostUpdate,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+):
+    repost = await db.get(Repost, repost_id)
+    if not repost:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Repost not found")
+    if repost.user_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
+    repost.caption = body.caption
+    await db.flush()
+    return {"repost": {"id": str(repost.id), "caption": repost.caption}}
+
+
+@router.delete("/reposts/{repost_id}", response_model=dict)
+async def delete_repost(
+    repost_id: UUID,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+):
+    repost = await db.get(Repost, repost_id)
+    if not repost:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Repost not found")
+    if repost.user_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
+
+    post = await db.get(Post, repost.original_post_id)
+    if post and post.shares_count > 0:
+        post.shares_count -= 1
+
+    await db.delete(repost)
+    await db.flush()
+    return {"message": "Repost deleted"}

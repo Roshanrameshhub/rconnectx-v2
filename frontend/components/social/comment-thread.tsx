@@ -1,15 +1,114 @@
 'use client'
 
 import React, { useState, useEffect } from 'react'
-import { MessageCircle, Heart, Trash2, Edit2 } from 'lucide-react'
+import { MessageCircle, Heart } from 'lucide-react'
+import { toast } from 'sonner'
 import { commentsAPI, postsAPI, reactionsAPI } from '@/services/api'
 import { ApiComment } from '@/lib/types/api'
 import { useAuthStore } from '@/lib/store'
-import { ContentOptionsMenu } from '@/components/moderation/content-options-menu'
+import { ActionMenu } from '@/components/moderation/action-menu'
+import { InlineContentEditor } from '@/components/content/inline-content-editor'
+import { getFeedCommentLink } from '@/lib/content-links'
 import { UserNameWithBadge } from '@/components/social/verified-badge'
 
 interface CommentThreadProps {
   postId: string
+}
+
+function CommentItem({
+  comment,
+  postId,
+  parentId,
+  onDelete,
+  onUpdate,
+  depth = 0,
+}: {
+  comment: ApiComment
+  postId: string
+  parentId?: string
+  onDelete: (commentId: string, parentId?: string) => void
+  onUpdate: (commentId: string, updated: ApiComment, parentId?: string) => void
+  depth?: number
+}) {
+  const { user } = useAuthStore()
+  const [editing, setEditing] = useState(false)
+  const isOwner = user?.id === comment.author?.id
+
+  const handleSaveEdit = async (content: string) => {
+    try {
+      const response = await commentsAPI.editComment(comment.id, content)
+      const updatedComment = response.data.comment
+      onUpdate(comment.id, updatedComment, parentId)
+      setEditing(false)
+      toast.success('Comment updated')
+    } catch {
+      toast.error('Could not update comment')
+    }
+  }
+
+  const handleDelete = async () => {
+    try {
+      await commentsAPI.deleteComment(comment.id)
+      onDelete(comment.id, parentId)
+      toast.success('Comment deleted')
+    } catch {
+      toast.error('Could not delete comment')
+      throw new Error('delete failed')
+    }
+  }
+
+  return (
+    <div
+      id={`comment-${comment.id}`}
+      className={`${depth > 0 ? 'bg-white dark:bg-gray-900' : 'bg-gray-50 dark:bg-gray-800'} rounded-lg p-3`}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2">
+            {comment.author?.avatar && (
+              <img
+                src={comment.author.avatar}
+                alt={comment.author.name}
+                className="w-6 h-6 rounded-full"
+              />
+            )}
+            <div>
+              <UserNameWithBadge
+                name={comment.author?.name || 'User'}
+                verified={comment.author?.is_verified}
+                role={comment.author?.role}
+                badgeVariant="icon"
+                nameClassName="font-medium text-sm"
+              />
+              <p className="text-xs text-gray-500">
+                {new Date(comment.created_at).toLocaleString()}
+              </p>
+            </div>
+          </div>
+          <div className="mt-2">
+            {editing ? (
+              <InlineContentEditor
+                initialContent={comment.content}
+                onCancel={() => setEditing(false)}
+                onSave={handleSaveEdit}
+              />
+            ) : (
+              <p className="text-sm">{comment.content}</p>
+            )}
+          </div>
+        </div>
+        <ActionMenu
+          isOwner={isOwner}
+          reportType="comment"
+          contentId={comment.id}
+          copyLink={getFeedCommentLink(postId, comment.id)}
+          onEdit={isOwner ? () => setEditing(true) : undefined}
+          onDelete={isOwner ? handleDelete : undefined}
+          className="h-7 w-7 shrink-0"
+        />
+      </div>
+    </div>
+  )
 }
 
 export function CommentThread({ postId }: CommentThreadProps) {
@@ -18,8 +117,8 @@ export function CommentThread({ postId }: CommentThreadProps) {
   const [expandedReplies, setExpandedReplies] = useState<Record<string, boolean>>({})
   const [isLoading, setIsLoading] = useState(false)
   const [newComment, setNewComment] = useState('')
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({})
   const [sortBy, setSortBy] = useState<'recent' | 'top'>('recent')
-  const { user } = useAuthStore()
 
   useEffect(() => {
     const load = async () => {
@@ -37,14 +136,11 @@ export function CommentThread({ postId }: CommentThreadProps) {
   }, [postId, sortBy])
 
   const loadReplies = async (commentId: string) => {
-    setIsLoading(true)
     try {
       const response = await commentsAPI.getReplies(commentId)
       setReplies((prev) => ({ ...prev, [commentId]: response.data.replies || [] }))
     } catch (error) {
       console.error('Failed to load replies:', error)
-    } finally {
-      setIsLoading(false)
     }
   }
 
@@ -60,48 +156,46 @@ export function CommentThread({ postId }: CommentThreadProps) {
       setNewComment('')
     } catch (error) {
       console.error('Failed to post comment:', error)
+      toast.error('Failed to post comment')
     } finally {
       setIsLoading(false)
     }
   }
 
-  const handleDeleteComment = async (commentId: string, parentId?: string) => {
-    try {
-      await commentsAPI.deleteComment(commentId)
-      if (parentId) {
-        setReplies((prev) => ({
-          ...prev,
-          [parentId]: (prev[parentId] || []).filter((c) => c.id !== commentId),
-        }))
-      } else {
-        setComments(comments.filter((c) => c.id !== commentId))
-      }
-    } catch (error) {
-      console.error('Failed to delete comment:', error)
+  const handleDeleteComment = (commentId: string, parentId?: string) => {
+    if (parentId) {
+      setReplies((prev) => ({
+        ...prev,
+        [parentId]: (prev[parentId] || []).filter((c) => c.id !== commentId),
+      }))
+    } else {
+      setComments((prev) => prev.filter((c) => c.id !== commentId))
     }
   }
 
-  const handleEditComment = async (commentId: string, newContent: string) => {
-    try {
-      const response = await commentsAPI.editComment(commentId, newContent)
-      const updatedComment = response.data.comment
-      setComments(
-        comments.map((c) => (c.id === commentId ? updatedComment : c))
-      )
-    } catch (error) {
-      console.error('Failed to edit comment:', error)
+  const handleUpdateComment = (commentId: string, updated: ApiComment, parentId?: string) => {
+    if (parentId) {
+      setReplies((prev) => ({
+        ...prev,
+        [parentId]: (prev[parentId] || []).map((c) => (c.id === commentId ? updated : c)),
+      }))
+    } else {
+      setComments((prev) => prev.map((c) => (c.id === commentId ? updated : c)))
     }
   }
 
   const handleReply = async (commentId: string) => {
-    if (!newComment.trim()) return
+    const text = replyDrafts[commentId]?.trim()
+    if (!text) return
     try {
-      const response = await commentsAPI.replyToComment(commentId, newComment)
+      const response = await commentsAPI.replyToComment(commentId, text)
       const newReply = response.data.reply
       setReplies((prev) => ({ ...prev, [commentId]: [...(prev[commentId] || []), newReply] }))
-      setNewComment('')
+      setReplyDrafts((prev) => ({ ...prev, [commentId]: '' }))
+      toast.success('Reply added')
     } catch (error) {
       console.error('Failed to reply:', error)
+      toast.error('Failed to reply')
     }
   }
 
@@ -140,66 +234,15 @@ export function CommentThread({ postId }: CommentThreadProps) {
 
       <div className="space-y-3">
         {comments.map((comment) => (
-          <div key={comment.id} className="bg-gray-50 dark:bg-gray-800 rounded-lg p-3">
-            <div className="flex items-start justify-between">
-              <div className="flex-1">
-                <div className="flex items-center gap-2">
-                  {comment.author?.avatar && (
-                    <img
-                      src={comment.author.avatar}
-                      alt={comment.author.name}
-                      className="w-6 h-6 rounded-full"
-                    />
-                  )}
-                  <div>
-                    <UserNameWithBadge
-                      name={comment.author?.name || 'User'}
-                      verified={comment.author?.is_verified}
-                      role={comment.author?.role}
-                      badgeVariant="icon"
-                      nameClassName="font-medium text-sm"
-                    />
-                    <p className="text-xs text-gray-500">
-                      {new Date(comment.created_at).toLocaleString()}
-                    </p>
-                  </div>
-                </div>
-                <p className="text-sm mt-2">{comment.content}</p>
-              </div>
-              <div className="flex gap-1 items-start">
-                {user?.id !== comment.author?.id && (
-                  <ContentOptionsMenu
-                    reportType="comment"
-                    contentId={comment.id}
-                    reportLabel="Report"
-                    className="h-7 w-7"
-                  />
-                )}
-                {user?.id === comment.author?.id && (
-                <div className="flex gap-1">
-                  <button
-                    onClick={() => {
-                      const next = prompt('Edit comment', comment.content)
-                      if (next && next.trim() && next !== comment.content) {
-                        void handleEditComment(comment.id, next.trim())
-                      }
-                    }}
-                    className="p-1 hover:bg-gray-200 dark:hover:bg-gray-700 rounded"
-                  >
-                    <Edit2 size={14} />
-                  </button>
-                  <button
-                    onClick={() => handleDeleteComment(comment.id)}
-                    className="p-1 hover:bg-red-100 dark:hover:bg-red-900 rounded text-red-600"
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-                )}
-              </div>
-            </div>
+          <div key={comment.id} className="space-y-3">
+            <CommentItem
+              comment={comment}
+              postId={postId}
+              onDelete={handleDeleteComment}
+              onUpdate={handleUpdateComment}
+            />
 
-            <div className="flex gap-4 mt-2 text-xs text-gray-600 dark:text-gray-400">
+            <div className="flex gap-4 mt-2 text-xs text-gray-600 dark:text-gray-400 px-3">
               <button
                 className="hover:text-blue-600 flex items-center gap-1"
                 onClick={() => void reactionsAPI.reactToComment(comment.id, 'like')}
@@ -211,53 +254,52 @@ export function CommentThread({ postId }: CommentThreadProps) {
                 <MessageCircle size={12} className="inline mr-1" />
                 {(expandedReplies[comment.id] ? 'Hide' : 'Show')} replies ({comment.replies_count || 0})
               </button>
-              <button className="hover:text-blue-600" onClick={() => setNewComment(`@${comment.author?.name} `)}>
+              <button
+                className="hover:text-blue-600"
+                onClick={() =>
+                  setReplyDrafts((prev) => ({
+                    ...prev,
+                    [comment.id]: prev[comment.id] ?? `@${comment.author?.name ?? 'User'} `,
+                  }))
+                }
+              >
                 Reply
               </button>
             </div>
 
             {expandedReplies[comment.id] && (
-              <div className="space-y-3 ml-4 border-l border-gray-200 dark:border-gray-700 pl-4 mt-3">
+              <div className="space-y-3 ml-4 border-l border-gray-200 dark:border-gray-700 pl-4">
                 {(replies[comment.id] || []).map((reply) => (
-                  <div key={reply.id} className="bg-white dark:bg-gray-900 rounded-lg p-3">
-                    <div className="flex items-start justify-between">
-                      <div className="flex-1">
-                        <UserNameWithBadge
-                          name={reply.author?.name || 'User'}
-                          verified={reply.author?.is_verified}
-                          role={reply.author?.role}
-                          badgeVariant="icon"
-                          nameClassName="font-medium text-sm"
-                        />
-                        <p className="text-xs text-gray-500">{new Date(reply.created_at).toLocaleString()}</p>
-                        <p className="text-sm mt-1">{reply.content}</p>
-                      </div>
-                      {user?.id === reply.author?.id && (
-                        <button
-                          onClick={() => handleDeleteComment(reply.id, comment.id)}
-                          className="p-1 hover:bg-red-100 dark:hover:bg-red-900 rounded text-red-600"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-                <div className="flex gap-2">
-                  <input
-                    value={newComment}
-                    onChange={(e) => setNewComment(e.target.value)}
-                    placeholder="Write a reply..."
-                    className="flex-1 p-2 rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-sm"
+                  <CommentItem
+                    key={reply.id}
+                    comment={reply}
+                    postId={postId}
+                    parentId={comment.id}
+                    onDelete={handleDeleteComment}
+                    onUpdate={handleUpdateComment}
+                    depth={1}
                   />
-                  <button
-                    onClick={() => void handleReply(comment.id)}
-                    disabled={!newComment.trim()}
-                    className="px-3 py-1 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
-                  >
-                    Reply
-                  </button>
-                </div>
+                ))}
+              </div>
+            )}
+
+            {replyDrafts[comment.id] !== undefined && (
+              <div className="flex gap-2 ml-4 pl-4">
+                <input
+                  value={replyDrafts[comment.id]}
+                  onChange={(e) =>
+                    setReplyDrafts((prev) => ({ ...prev, [comment.id]: e.target.value }))
+                  }
+                  placeholder="Write a reply..."
+                  className="flex-1 p-2 rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-sm"
+                />
+                <button
+                  onClick={() => void handleReply(comment.id)}
+                  disabled={!replyDrafts[comment.id]?.trim()}
+                  className="px-3 py-1 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
+                >
+                  Reply
+                </button>
               </div>
             )}
           </div>

@@ -256,10 +256,20 @@ function NetworkPageContent() {
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                   {visibleMembers.map((member) => {
                     const location = formatLocation(member)
+                    const openProfile = () => router.push(`/users/${member.id}`)
                     return (
                       <div
                         key={member.id}
-                        className="glass-card p-4 flex flex-col gap-3 border-border/50 hover:border-primary/30 transition-colors"
+                        role="button"
+                        tabIndex={0}
+                        onClick={openProfile}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault()
+                            openProfile()
+                          }
+                        }}
+                        className="glass-card p-4 flex flex-col gap-3 border-border/50 hover:border-primary/30 transition-colors cursor-pointer"
                       >
                         <div className="flex items-start gap-3">
                           <Avatar className="w-11 h-11 border border-border/40 shrink-0">
@@ -269,15 +279,13 @@ function NetworkPageContent() {
                             </AvatarFallback>
                           </Avatar>
                           <div className="min-w-0 flex-1">
-                            <Link href={`/users/${member.id}`} className="hover:text-primary transition-colors">
-                              <UserNameWithBadge
-                                name={member.name}
-                                verified={member.is_verified}
-                                role={member.role}
-                                layout="stacked"
-                                nameClassName="font-semibold text-sm text-foreground truncate"
-                              />
-                            </Link>
+                            <UserNameWithBadge
+                              name={member.name}
+                              verified={member.is_verified}
+                              role={member.role}
+                              layout="stacked"
+                              nameClassName="font-semibold text-sm text-foreground truncate"
+                            />
                             <p className="text-[11px] text-muted-foreground mt-0.5">
                               {roleLabel(member.role)}
                             </p>
@@ -318,7 +326,10 @@ function NetworkPageContent() {
                           )}
                         </div>
 
-                        <div className="flex items-center gap-2 text-muted-foreground border-t border-border/30 pt-2">
+                        <div
+                          className="flex items-center gap-2 text-muted-foreground border-t border-border/30 pt-2"
+                          onClick={(e) => e.stopPropagation()}
+                        >
                           <button
                             type="button"
                             title={member.email ? 'Email' : 'Email unavailable'}
@@ -360,7 +371,10 @@ function NetworkPageContent() {
                           )}
                         </div>
 
-                        <div className="grid grid-cols-2 gap-2 mt-auto">
+                        <div
+                          className="grid grid-cols-2 gap-2 mt-auto"
+                          onClick={(e) => e.stopPropagation()}
+                        >
                           <ConnectButton userId={member.id} size="sm" />
                           <Button
                             variant="outline"

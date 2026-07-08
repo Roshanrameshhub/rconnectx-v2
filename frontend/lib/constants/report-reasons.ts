@@ -10,7 +10,14 @@ export const REPORT_REASONS = [
   { value: 'other', label: 'Other' },
 ] as const
 
-export type ReportType = 'post' | 'ecosystem_post' | 'comment' | 'profile'
+export type ReportType =
+  | 'post'
+  | 'ecosystem_post'
+  | 'comment'
+  | 'discussion'
+  | 'discussion_comment'
+  | 'profile'
+  | 'repost'
 
 export const REPORT_REASON_LABELS: Record<string, string> = Object.fromEntries(
   REPORT_REASONS.map((r) => [r.value, r.label])

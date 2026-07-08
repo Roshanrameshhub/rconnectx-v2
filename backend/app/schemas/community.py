@@ -43,6 +43,15 @@ class DiscussionCommentCreate(BaseModel):
     content: str
 
 
+class DiscussionCommentUpdate(BaseModel):
+    content: str
+
+
+class DiscussionUpdate(BaseModel):
+    title: Optional[str] = None
+    content: Optional[str] = None
+
+
 class DiscussionCommentResponse(BaseModel):
     id: UUID
     content: str

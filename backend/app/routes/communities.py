@@ -23,8 +23,10 @@ from app.schemas.community import (
     CommunityResponse,
     DiscussionCommentCreate,
     DiscussionCommentResponse,
+    DiscussionCommentUpdate,
     DiscussionCreate,
     DiscussionResponse,
+    DiscussionUpdate,
 )
 from app.utils.user_mapper import to_user_public
 
@@ -433,6 +435,136 @@ async def get_discussion_comment_replies(
         "total": total,
         "has_more": (offset + limit) < total,
     }
+
+
+@router.patch("/discussion-comments/{comment_id}", response_model=dict)
+async def update_discussion_comment(
+    comment_id: UUID,
+    body: DiscussionCommentUpdate,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+):
+    comment = await db.get(DiscussionComment, comment_id)
+    if not comment:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Comment not found")
+    if comment.user_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
+
+    content = body.content.strip()
+    if not content:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Content is required")
+
+    discussion = await db.get(CommunityDiscussion, comment.discussion_id)
+    if discussion:
+        await _require_membership(db, discussion.community_id, current_user)
+
+    comment.content = content
+    await db.commit()
+    await db.refresh(comment, attribute_names=["author"])
+    if comment.author is None:
+        author_result = await db.execute(select(User).where(User.id == comment.user_id))
+        comment.author = author_result.scalar_one()
+
+    return {
+        "comment": DiscussionCommentResponse(
+            id=comment.id,
+            content=comment.content,
+            created_at=comment.created_at,
+            author=to_user_public(comment.author),
+            replies_count=len(comment.replies) if comment.replies else 0,
+        )
+    }
+
+
+@router.delete("/discussion-comments/{comment_id}", response_model=dict)
+async def delete_discussion_comment(
+    comment_id: UUID,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+):
+    comment = await db.get(DiscussionComment, comment_id)
+    if not comment:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Comment not found")
+    if comment.user_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
+
+    discussion = await db.get(CommunityDiscussion, comment.discussion_id)
+    if discussion:
+        await _require_membership(db, discussion.community_id, current_user)
+
+    await db.delete(comment)
+    await db.commit()
+    return {"message": "Comment deleted"}
+
+
+@router.patch("/discussions/{discussion_id}", response_model=dict)
+async def update_discussion(
+    discussion_id: UUID,
+    body: DiscussionUpdate,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(CommunityDiscussion)
+        .where(CommunityDiscussion.id == discussion_id)
+        .options(selectinload(CommunityDiscussion.community))
+    )
+    discussion = result.scalar_one_or_none()
+    if not discussion:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Discussion not found")
+    if discussion.user_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
+
+    await _require_membership(db, discussion.community_id, current_user)
+
+    if body.title is not None:
+        title = body.title.strip()
+        if not title:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Title is required")
+        discussion.title = title
+    if body.content is not None:
+        content = body.content.strip()
+        if not content:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Content is required")
+        discussion.content = content
+
+    await db.commit()
+    await db.refresh(discussion)
+    community = await db.get(Community, discussion.community_id)
+    liked_result = await db.execute(
+        select(DiscussionLike).where(
+            DiscussionLike.discussion_id == discussion_id,
+            DiscussionLike.user_id == current_user.id,
+        )
+    )
+    liked = liked_result.scalar_one_or_none() is not None
+    author = await db.get(User, discussion.user_id)
+    return {
+        "discussion": _build_discussion_response(
+            discussion,
+            author,
+            liked=liked,
+            community_name=community.name if community else None,
+        )
+    }
+
+
+@router.delete("/discussions/{discussion_id}", response_model=dict)
+async def delete_discussion(
+    discussion_id: UUID,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+):
+    discussion = await db.get(CommunityDiscussion, discussion_id)
+    if not discussion:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Discussion not found")
+    if discussion.user_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
+
+    await _require_membership(db, discussion.community_id, current_user)
+    await db.delete(discussion)
+    await db.commit()
+    return {"message": "Discussion deleted"}
 
 
 @router.get("/{community_id}", response_model=dict)

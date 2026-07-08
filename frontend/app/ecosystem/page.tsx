@@ -32,7 +32,9 @@ import { ConnectButton } from '@/components/social/connect-button'
 import { CommentThread } from '@/components/social/comment-thread'
 import { EcosystemFilterSheet, EMPTY_ECOSYSTEM_FILTERS, type EcosystemFilters } from '@/components/ecosystem/ecosystem-filter-sheet'
 import { EcosystemCreateModal } from '@/components/ecosystem/ecosystem-create-modal'
-import { ContentOptionsMenu } from '@/components/moderation/content-options-menu'
+import { ActionMenu } from '@/components/moderation/action-menu'
+import { EditPostModal } from '@/components/feed/edit-post-modal'
+import { getPostLink } from '@/lib/content-links'
 import { postsAPI, bookmarksAPI, meetingsAPI, messagesAPI } from '@/services/api'
 import {
   FEED_CATEGORIES,
@@ -85,6 +87,7 @@ export default function EcosystemPage() {
   const [meetingTime, setMeetingTime] = useState('')
   const [submittingMeeting, setSubmittingMeeting] = useState(false)
   const [startingChatUserId, setStartingChatUserId] = useState<string | null>(null)
+  const [editPostTarget, setEditPostTarget] = useState<{ id: string; content: string; media?: string[] } | null>(null)
 
   const fetchFeed = useCallback(
     async (pageNum: number, append: boolean) => {
@@ -427,13 +430,31 @@ export default function EcosystemPage() {
                       >
                         {getPostTypeLabel(post.post_type, post.author?.role, post.opportunity_details?.opportunity_type)}
                       </span>
-                      {postAuthorId !== user?.id && (
-                        <ContentOptionsMenu
-                          reportType="ecosystem_post"
-                          contentId={post.id}
-                          copyLink={`${typeof window !== 'undefined' ? window.location.origin : ''}/posts/${post.id}`}
-                        />
-                      )}
+                      <ActionMenu
+                        isOwner={postAuthorId === user?.id}
+                        reportType="ecosystem_post"
+                        contentId={post.id}
+                        copyLink={getPostLink(post.id)}
+                        onEdit={
+                          postAuthorId === user?.id
+                            ? () =>
+                                setEditPostTarget({
+                                  id: post.id,
+                                  content: post.content,
+                                  media: post.media ?? (post.image_url ? [post.image_url] : []),
+                                })
+                            : undefined
+                        }
+                        onDelete={
+                          postAuthorId === user?.id
+                            ? async () => {
+                                await postsAPI.deletePost(post.id)
+                                setFeedPosts((prev) => prev.filter((p) => p.id !== post.id))
+                                toast.success('Post deleted')
+                              }
+                            : undefined
+                        }
+                      />
                     </div>
                   </div>
 
@@ -606,6 +627,13 @@ export default function EcosystemPage() {
         onOpenChange={setCreateOpen}
         userRole={user?.role}
         onPublished={() => void fetchFeed(1, false)}
+      />
+
+      <EditPostModal
+        post={editPostTarget}
+        open={!!editPostTarget}
+        onOpenChange={(open) => !open && setEditPostTarget(null)}
+        onUpdated={() => void fetchFeed(1, false)}
       />
 
       <AnimatePresence>

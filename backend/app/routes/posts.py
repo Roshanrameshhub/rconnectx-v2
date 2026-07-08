@@ -418,8 +418,25 @@ async def get_post(
 
 @router.post("", response_model=dict, status_code=status.HTTP_201_CREATED)
 async def create_post(body: PostCreate, current_user: CurrentUser, db: AsyncSession = Depends(get_db)):
-    post_type = body.post_type or "text"
+    raw_type = (body.post_type or "text").strip().lower()
+    try:
+        post_type_enum = PostType(raw_type)
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid post_type '{raw_type}'",
+        )
+    post_type = post_type_enum.value
     role_val = _user_role_value(current_user)
+
+    content = (body.content or "").strip()
+    media = [m for m in (body.media or []) if m]
+    if not content and not media and post_type != "poll":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Post must include text, media, or poll options",
+        )
+
     if not can_create_ecosystem_post(current_user.role, post_type):
         _log_post_create_auth(
             current_user,
@@ -465,21 +482,41 @@ async def create_post(body: PostCreate, current_user: CurrentUser, db: AsyncSess
                 detail="Poll posts require at least 2 non-empty options",
             )
         poll_data = {"options": options}
+        if not content:
+            content = "Poll"
 
     post = Post(
         user_id=current_user.id,
-        content=body.content,
-        post_type=post_type,
-        media=body.media or [],
-        image_url=body.media[0] if body.media else None,
+        content=content,
+        post_type=post_type_enum,
+        media=media,
+        image_url=media[0][:2048] if media else None,
         hashtags=body.hashtags or [],
         mentions=body.mentions or [],
         opportunity_details=opportunity_data,
         poll_details=poll_data,
     )
     db.add(post)
-    await db.flush()
-    await db.refresh(post, ["author"])
+    try:
+        await db.flush()
+        await db.refresh(post, attribute_names=["author"])
+    except Exception as exc:
+        logger.exception(
+            "[POST_CREATE_FAIL] user_id=%s role=%s post_type=%s media_count=%s error=%s",
+            current_user.id,
+            role_val,
+            post_type,
+            len(media),
+            exc,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to save post. Please try again.",
+        ) from exc
+
+    if post.author is None:
+        post.author = current_user
+
     return {"post": _build_post_response(post, current_user.id, False, 0, ({}, None) if poll_data else None)}
 
 
