@@ -9,6 +9,7 @@ import { adminAPI } from '@/services/api'
 import type { AdminBroadcast, AdminAnnouncement } from '@/lib/types/api'
 import { toast } from 'sonner'
 import { Megaphone, Pin, Bell } from 'lucide-react'
+import { LinkifiedText } from '@/components/content/linkified-text'
 
 type BroadcastTab = 'announcement' | 'admin_post' | 'notification'
 
@@ -423,7 +424,9 @@ export default function AdminBroadcastPage() {
                   <span className="font-medium text-white">{b.title}</span>
                   <span className="text-xs text-slate-500 uppercase">{b.broadcast_type}</span>
                 </div>
-                <p className="text-slate-400 text-xs mt-1 line-clamp-2">{b.content}</p>
+                <p className="text-slate-400 text-xs mt-1 line-clamp-2 whitespace-pre-wrap">
+                  <LinkifiedText text={b.content} />
+                </p>
                 <div className="flex flex-wrap gap-3 mt-2 text-xs text-slate-500">
                   <span>Views {b.view_count ?? 0}</span>
                   <span>Clicks {b.click_count ?? 0}</span>

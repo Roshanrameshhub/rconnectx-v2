@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { CardSkeleton } from '@/components/ui/loading-skeleton'
 import { UserNameWithBadge } from '@/components/social/verified-badge'
+import { LinkifiedText } from '@/components/content/linkified-text'
 import { searchAPI } from '@/services/api'
 import { useProtectedRoute } from '@/lib/hooks/use-protected-route'
 import { queryKeys } from '@/lib/query-keys'
@@ -135,7 +136,9 @@ export default function SearchPage() {
                     badgeVariant="icon"
                     nameClassName="font-medium text-foreground truncate"
                   />
-                  <p className="text-sm text-muted-foreground line-clamp-2">{post.content}</p>
+                  <p className="text-sm text-muted-foreground line-clamp-2">
+                    <LinkifiedText text={post.content} />
+                  </p>
                 </Link>
               ))}
             </div>

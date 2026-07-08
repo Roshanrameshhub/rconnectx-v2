@@ -28,6 +28,7 @@ import { useAuthStore } from '@/lib/store'
 import { formatTimeAgo, getInitials } from '@/lib/utils/format'
 import { getMediaUrl } from '@/lib/config/api'
 import { UserNameWithBadge } from '@/components/social/verified-badge'
+import { LinkifiedText } from '@/components/content/linkified-text'
 import {
   Dialog,
   DialogContent,
@@ -204,7 +205,9 @@ export default function DiscussionDetailPage({ params }: { params: Promise<{ id:
             </div>
           </div>
 
-          <p className="whitespace-pre-wrap text-base leading-relaxed text-foreground">{discussion.content}</p>
+          <p className="whitespace-pre-wrap text-base leading-relaxed text-foreground">
+            <LinkifiedText text={discussion.content} />
+          </p>
 
           <div className="border-t border-border/40 pt-4">
             <DiscussionActionBar

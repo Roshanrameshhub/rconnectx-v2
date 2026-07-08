@@ -33,6 +33,7 @@ import { mapNotification, type NotificationView } from '@/lib/mappers/notificati
 import { getInitials, roleLabel } from '@/lib/utils/format'
 import { getMediaUrl } from '@/lib/config/api'
 import { useRouter } from 'next/navigation'
+import { LinkifiedText } from '@/components/content/linkified-text'
 
 export default function NotificationsPage() {
   useProtectedRoute()
@@ -242,8 +243,8 @@ export default function NotificationsPage() {
                       </div>
 
                       <div className="flex-1 min-w-0">
-                        <p className="text-sm text-foreground">
-                          {notif.content}
+                        <p className="text-sm text-foreground whitespace-pre-wrap">
+                          <LinkifiedText text={notif.content} />
                         </p>
                         <p className="text-xs text-muted-foreground mt-1">
                           {notif.time || 'Recently'}

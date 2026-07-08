@@ -10,6 +10,7 @@ import { ActionMenu } from '@/components/moderation/action-menu'
 import { InlineContentEditor } from '@/components/content/inline-content-editor'
 import { getFeedCommentLink } from '@/lib/content-links'
 import { UserNameWithBadge } from '@/components/social/verified-badge'
+import { LinkifiedText } from '@/components/content/linkified-text'
 
 interface CommentThreadProps {
   postId: string
@@ -93,7 +94,9 @@ function CommentItem({
                 onSave={handleSaveEdit}
               />
             ) : (
-              <p className="text-sm">{comment.content}</p>
+              <p className="text-sm whitespace-pre-wrap">
+                <LinkifiedText text={comment.content} />
+              </p>
             )}
           </div>
         </div>

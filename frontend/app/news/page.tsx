@@ -40,6 +40,7 @@ import { useProtectedRoute } from '@/lib/hooks/use-protected-route'
 import { useAuthStore } from '@/lib/store'
 import { getInitials } from '@/lib/utils/format'
 import { toast } from 'sonner'
+import { LinkifiedText } from '@/components/content/linkified-text'
 
 const categories: { id: NewsCategory | 'all'; label: string; icon: React.ElementType; color: string }[] = [
   { id: 'all', label: 'All', icon: Globe, color: 'from-primary to-accent' },
@@ -771,7 +772,7 @@ export default function NewsPage() {
                               </div>
                             </div>
                             <p className="text-xs text-foreground/90 whitespace-pre-wrap leading-relaxed">
-                              {comment.content}
+                              <LinkifiedText text={comment.content} />
                             </p>
                           </div>
                         ))}

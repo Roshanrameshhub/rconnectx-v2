@@ -23,6 +23,7 @@ import { getMediaUrl } from '@/lib/config/api'
 import { POST_TYPE_LABELS, type FeedPostView } from '@/lib/mappers/posts'
 import { OfficialBadge } from '@/components/admin/official-badge'
 import { bookmarksAPI, postsAPI } from '@/services/api'
+import { LinkifiedText } from '@/components/content/linkified-text'
 
 function isVideoUrl(url: string) {
   return /\.(mp4|mov|webm)(\?.*)?$/i.test(url)
@@ -233,7 +234,7 @@ export function DashboardFeedPost({ post, onPostUpdate }: DashboardFeedPostProps
             <p className="text-xs text-muted-foreground mb-2">{post.author.role}</p>
             <Link href={`/posts/${post.id}`} className="block">
               <p className="text-foreground text-sm whitespace-pre-line mb-2 hover:text-primary/90 transition-colors">
-                {post.content}
+                <LinkifiedText text={post.content} />
               </p>
             </Link>
             {post.poll && post.poll.options.length > 0 && (

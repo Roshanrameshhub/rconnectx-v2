@@ -24,6 +24,7 @@ import { formatTimeAgo, getInitials } from '@/lib/utils/format'
 import { getMediaUrl } from '@/lib/config/api'
 import { getDiscussionCommentLink } from '@/lib/content-links'
 import { UserNameWithBadge } from '@/components/social/verified-badge'
+import { LinkifiedText } from '@/components/content/linkified-text'
 import { useAuthStore } from '@/lib/store'
 import { COMMUNITY_CARD, COMMUNITY_SECTION_TITLE } from '@/lib/community/layout'
 
@@ -52,7 +53,7 @@ function renderContent(content: string) {
         if (!part.trim()) return null
         return (
           <p key={i} className="whitespace-pre-wrap">
-            {part}
+            <LinkifiedText text={part} />
           </p>
         )
       })}

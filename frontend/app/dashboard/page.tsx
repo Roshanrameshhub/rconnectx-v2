@@ -9,6 +9,7 @@ import {
   TrendingUp, Award, Clock, Zap, Building2, School, Bug
 } from 'lucide-react'
 import { toast } from 'sonner'
+import { LinkifiedText } from '@/components/content/linkified-text'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AppShell } from '@/components/layout/app-shell'
 import { AnnouncementsPanel } from '@/components/dashboard/announcements-panel'
@@ -585,7 +586,9 @@ export default function DashboardPage() {
               {notifications.slice(0, 4).map((notification: any) => (
                 <div key={notification.id} className={`p-3 rounded-lg flex items-start justify-between gap-2 ${!notification.read_status ? 'bg-primary/5 border border-primary/20' : 'bg-secondary/20'}`}>
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm text-foreground break-words line-clamp-2">{notification.content}</p>
+                    <p className="text-sm text-foreground break-words line-clamp-2">
+                      <LinkifiedText text={notification.content} />
+                    </p>
                     <p className="text-[10px] text-muted-foreground mt-1">
                       {formatTimeAgo(notification.created_at)}
                     </p>

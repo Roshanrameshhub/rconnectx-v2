@@ -13,6 +13,7 @@ import { getInitials } from '@/lib/utils/format'
 import { getMediaUrl } from '@/lib/config/api'
 import { handleMediaImageError } from '@/lib/utils/media'
 import { toast } from 'sonner'
+import { LinkifiedText } from '@/components/content/linkified-text'
 
 export default function SavedPostsPage() {
   useProtectedRoute()
@@ -60,7 +61,9 @@ export default function SavedPostsPage() {
                 <p className="font-medium">{post.author.name}</p>
                 <p className="text-xs text-muted-foreground mb-3">{post.time}</p>
                 <Link href={`/posts/${post.id}`} className="hover:text-primary">
-                  <p className="text-sm whitespace-pre-line">{post.content}</p>
+                  <p className="text-sm whitespace-pre-line">
+                    <LinkifiedText text={post.content} />
+                  </p>
                 </Link>
                 {post.media.length > 0 && (
                   <div className="grid grid-cols-2 gap-2 mt-3">

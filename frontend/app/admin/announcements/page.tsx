@@ -8,6 +8,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { adminAPI } from '@/services/api'
 import type { AdminAnnouncement } from '@/lib/types/api'
 import { toast } from 'sonner'
+import { LinkifiedText } from '@/components/content/linkified-text'
 
 const PRIORITIES = ['low', 'medium', 'high', 'critical']
 const AUDIENCES = [
@@ -167,7 +168,9 @@ export default function AdminAnnouncementsPage() {
             <div className="flex justify-between gap-4">
               <div className="min-w-0">
                 <p className="font-medium text-white">{item.title}</p>
-                <p className="text-sm text-slate-400 mt-1">{item.content}</p>
+                <p className="text-sm text-slate-400 mt-1 whitespace-pre-wrap">
+                  <LinkifiedText text={item.content} />
+                </p>
                 <p className="text-xs text-slate-500 mt-2">
                   {item.priority?.toUpperCase()} · Audience: {item.audience}
                   {item.expires_at && ` · Expires ${new Date(item.expires_at).toLocaleString()}`}

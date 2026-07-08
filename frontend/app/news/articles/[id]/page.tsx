@@ -11,6 +11,7 @@ import { CardSkeleton } from '@/components/ui/loading-skeleton'
 import { useProtectedRoute } from '@/lib/hooks/use-protected-route'
 import { newsAPI } from '@/services/news-api'
 import { queryKeys } from '@/lib/query-keys'
+import { LinkifiedText } from '@/components/content/linkified-text'
 
 export default function NewsArticlePage({ params }: { params: Promise<{ id: string }> }) {
   useProtectedRoute()
@@ -66,9 +67,13 @@ export default function NewsArticlePage({ params }: { params: Promise<{ id: stri
           {article.imageUrl && (
             <img src={article.imageUrl} alt="" className="w-full rounded-xl mt-6 object-cover max-h-80" />
           )}
-          <p className="mt-6 text-muted-foreground leading-relaxed">{article.description}</p>
+          <p className="mt-6 text-muted-foreground leading-relaxed whitespace-pre-wrap">
+            <LinkifiedText text={article.description || ''} />
+          </p>
           {article.content && (
-            <p className="mt-4 text-muted-foreground leading-relaxed">{article.content}</p>
+            <p className="mt-4 text-muted-foreground leading-relaxed whitespace-pre-wrap">
+              <LinkifiedText text={article.content} />
+            </p>
           )}
           <div className="flex gap-3 mt-8">
             <a href={article.url} target="_blank" rel="noopener noreferrer">

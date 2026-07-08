@@ -34,6 +34,7 @@ import { normalizeGitHub } from '@/lib/utils/links'
 import { VerifiedBadge } from '@/components/social/verified-badge'
 import { getVerifiedBadgeLabel } from '@/lib/constants/verification'
 import { ProfileShareModal, shareProfileLink } from '@/components/profile/profile-share-modal'
+import { LinkifiedText } from '@/components/content/linkified-text'
 import {
   getOrganizationSectionTitle,
   getProfileHeadline,
@@ -338,7 +339,9 @@ export default function ProfilePage() {
                             <span className="text-sm text-muted-foreground">·</span>
                             <span className="text-sm text-muted-foreground">{post.time}</span>
                           </div>
-                          <p className="text-foreground mb-3">{post.content}</p>
+                          <p className="text-foreground mb-3 whitespace-pre-wrap">
+                            <LinkifiedText text={post.content} />
+                          </p>
                           <div className="flex flex-wrap gap-2 mb-4">
                             {post.tags.map(tag => (
                               <span key={tag} className="px-2 py-1 rounded-full bg-primary/10 text-primary text-xs">
@@ -412,7 +415,9 @@ export default function ProfilePage() {
                   {roleDetailRows.map((row) => (
                     <div key={row.label} className="glass-card p-4">
                       <p className="text-xs text-muted-foreground uppercase tracking-wider mb-1">{row.label}</p>
-                      <p className="text-sm text-foreground whitespace-pre-wrap">{row.value}</p>
+                      <p className="text-sm text-foreground whitespace-pre-wrap">
+                        <LinkifiedText text={row.value} />
+                      </p>
                     </div>
                   ))}
                 </TabsContent>
@@ -439,7 +444,9 @@ export default function ProfilePage() {
                     ) : (
                       userPosts.slice(0, 5).map((post) => (
                         <div key={post.id} className="glass-card p-4 mb-3">
-                          <p className="text-sm text-foreground line-clamp-3">{post.content}</p>
+                          <p className="text-sm text-foreground line-clamp-3">
+                            <LinkifiedText text={post.content} />
+                          </p>
                           <p className="text-xs text-muted-foreground mt-2">{post.time} · {post.likes} reactions · {post.comments} comments</p>
                         </div>
                       ))

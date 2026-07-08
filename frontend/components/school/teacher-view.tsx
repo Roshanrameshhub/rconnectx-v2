@@ -17,6 +17,7 @@ import {
   type SubmissionSummary,
   type TeacherAnalytics,
 } from '@/lib/school/api'
+import { LinkifiedText } from '@/components/content/linkified-text'
 
 type Tab = 'classrooms' | 'homework' | 'assignments' | 'announcements' | 'grading'
 
@@ -375,7 +376,9 @@ export function TeacherView({
             {homework.map((h) => (
               <li key={h.id} className="bg-white dark:bg-gray-800 p-3 rounded-xl border text-sm">
                 <p className="font-medium">{h.title}</p>
-                <p className="text-gray-500 text-xs">{h.description}</p>
+                <p className="text-gray-500 text-xs whitespace-pre-wrap">
+                  <LinkifiedText text={h.description || ''} />
+                </p>
               </li>
             ))}
           </ul>
@@ -437,7 +440,9 @@ export function TeacherView({
                 {pendingGrading.homework_submissions.map((s) => (
                   <li key={s.id} className="bg-white dark:bg-gray-800 p-4 rounded-xl border text-sm space-y-2">
                     <p><strong>{s.homework?.title}</strong> — {s.student?.name}</p>
-                    <p className="text-gray-600">{s.content}</p>
+                    <p className="text-gray-600 whitespace-pre-wrap">
+                      <LinkifiedText text={s.content || ''} />
+                    </p>
                     <div className="flex flex-wrap gap-2">
                       <Input placeholder="Marks" className="max-w-[80px]" value={gradeMarks[s.id] || ''} onChange={(e) => setGradeMarks((p) => ({ ...p, [s.id]: e.target.value }))} />
                       <Input placeholder="Max" className="max-w-[80px]" value={gradeMax[s.id] || ''} onChange={(e) => setGradeMax((p) => ({ ...p, [s.id]: e.target.value }))} />
@@ -458,7 +463,9 @@ export function TeacherView({
                 {pendingGrading.assignment_submissions.map((s) => (
                   <li key={s.id} className="bg-white dark:bg-gray-800 p-4 rounded-xl border text-sm space-y-2">
                     <p><strong>{s.assignment?.title}</strong> — {s.student?.name}</p>
-                    <p className="text-gray-600">{s.content}</p>
+                    <p className="text-gray-600 whitespace-pre-wrap">
+                      <LinkifiedText text={s.content || ''} />
+                    </p>
                     <div className="flex flex-wrap gap-2">
                       <Input placeholder="Marks" className="max-w-[80px]" value={gradeMarks[s.id] || ''} onChange={(e) => setGradeMarks((p) => ({ ...p, [s.id]: e.target.value }))} />
                       <Input placeholder="Max" className="max-w-[80px]" value={gradeMax[s.id] || ''} onChange={(e) => setGradeMax((p) => ({ ...p, [s.id]: e.target.value }))} />

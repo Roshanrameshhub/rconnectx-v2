@@ -35,6 +35,7 @@ import { formatLocation } from '@/lib/utils/location'
 import { getProfileLink } from '@/lib/content-links'
 import { usersAPI } from '@/services/api'
 import { mapPostToFeedView, type FeedPostView } from '@/lib/mappers/posts'
+import { LinkifiedText } from '@/components/content/linkified-text'
 import {
   getOrganizationSectionTitle,
   getProfileHeadline,
@@ -188,7 +189,11 @@ export default function PublicProfilePage({ params }: { params: Promise<{ id: st
                 <MapPin className="w-3.5 h-3.5" /> {formatLocation(profile)}
               </p>
             )}
-            {profile.bio && <p className="mt-4 text-muted-foreground">{profile.bio}</p>}
+            {profile.bio && (
+              <p className="mt-4 text-muted-foreground whitespace-pre-wrap">
+                <LinkifiedText text={profile.bio} />
+              </p>
+            )}
 
             {(profile.skills?.length ?? 0) > 0 && (
               <div className="flex flex-wrap gap-2 mt-4">
@@ -296,7 +301,9 @@ export default function PublicProfilePage({ params }: { params: Promise<{ id: st
             {detailRows.map((row) => (
               <div key={row.label}>
                 <p className="text-xs text-muted-foreground uppercase tracking-wider">{row.label}</p>
-                <p className="text-sm text-foreground mt-1 whitespace-pre-wrap">{row.value}</p>
+                <p className="text-sm text-foreground mt-1 whitespace-pre-wrap">
+                  <LinkifiedText text={row.value} />
+                </p>
               </div>
             ))}
           </div>
@@ -335,7 +342,9 @@ export default function PublicProfilePage({ params }: { params: Promise<{ id: st
                 href={`/posts/${post.id}`}
                 className="block rounded-lg border border-border/40 p-4 hover:border-primary/30 transition-colors"
               >
-                <p className="text-sm whitespace-pre-wrap line-clamp-4">{post.content}</p>
+                <p className="text-sm whitespace-pre-wrap line-clamp-4">
+                  <LinkifiedText text={post.content} />
+                </p>
                 <p className="text-xs text-muted-foreground mt-2">{post.time}</p>
               </Link>
             ))}

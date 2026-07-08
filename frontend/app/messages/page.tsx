@@ -51,6 +51,7 @@ import { getInitials, roleLabel } from '@/lib/utils/format'
 import { getMediaUrl } from '@/lib/config/api'
 import { ConversationPresence, ConversationOnlineDot } from '@/components/messaging/conversation-presence'
 import { toast } from 'sonner'
+import { LinkifiedText } from '@/components/content/linkified-text'
 
 function getConversationIdFromParams(searchParams: URLSearchParams): string | null {
   return (
@@ -508,10 +509,14 @@ function MessagesPageContent() {
                               fileSize={message.fileSize}
                             />
                           ) : (
-                            <p className="text-sm">{message.content}</p>
+                          <p className="text-sm whitespace-pre-wrap">
+                            <LinkifiedText text={message.content} />
+                          </p>
                           )
                         ) : (
-                          <p className="text-sm whitespace-pre-line">{message.content}</p>
+                          <p className="text-sm whitespace-pre-line">
+                            <LinkifiedText text={message.content} />
+                          </p>
                         )}
                         {(messageReactions[message.id] || []).length > 0 && (
                           <p className="text-xs mt-1 opacity-80">{messageReactions[message.id].join(' ')}</p>

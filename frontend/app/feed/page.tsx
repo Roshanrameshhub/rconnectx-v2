@@ -102,6 +102,7 @@ import { CreatePostModal } from '@/components/feed/create-post-modal'
 import { EditPostModal } from '@/components/feed/edit-post-modal'
 import { ActionMenu } from '@/components/moderation/action-menu'
 import { getPostLink } from '@/lib/content-links'
+import { LinkifiedText } from '@/components/content/linkified-text'
 import {
   ProfileShareModal,
   getPostSharePayload,
@@ -1035,7 +1036,7 @@ export default function FeedPage() {
                             <p className="text-xs text-muted-foreground mb-2">{post.author.role}</p>
                             <Link href={`/posts/${post.id}`} className="block">
                               <p className="text-foreground text-sm whitespace-pre-line mb-2 hover:text-primary/90 transition-colors">
-                                {post.content}
+                                <LinkifiedText text={post.content} />
                               </p>
                             </Link>
                             {post.poll && post.poll.options.length > 0 && (
@@ -1440,7 +1441,9 @@ export default function FeedPage() {
                           <h2 className="text-lg font-bold text-foreground mb-2">{selectedArticle.title}</h2>
                           <p className="text-sm text-muted-foreground leading-relaxed">{selectedArticle.description}</p>
                           {selectedArticle.content && (
-                            <p className="text-xs text-muted-foreground/70 mt-3 italic leading-relaxed">{selectedArticle.content}</p>
+                            <p className="text-xs text-muted-foreground/70 mt-3 italic leading-relaxed whitespace-pre-wrap">
+                              <LinkifiedText text={selectedArticle.content} />
+                            </p>
                           )}
                           <a href={selectedArticle.url} target="_blank" rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 text-xs text-primary font-medium hover:underline mt-3">
@@ -1490,7 +1493,9 @@ export default function FeedPage() {
                                       <span className="text-[10px] text-muted-foreground ml-2">{comment.author.role?.toUpperCase() || 'MEMBER'}</span>
                                     </div>
                                   </div>
-                                  <p className="text-xs text-foreground/90 whitespace-pre-wrap leading-relaxed">{comment.content}</p>
+                                  <p className="text-xs text-foreground/90 whitespace-pre-wrap leading-relaxed">
+                                    <LinkifiedText text={comment.content} />
+                                  </p>
                                 </div>
                               ))}
                             </div>

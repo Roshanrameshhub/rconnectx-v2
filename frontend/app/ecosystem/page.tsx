@@ -35,6 +35,7 @@ import { EcosystemCreateModal } from '@/components/ecosystem/ecosystem-create-mo
 import { ActionMenu } from '@/components/moderation/action-menu'
 import { EditPostModal } from '@/components/feed/edit-post-modal'
 import { getPostLink } from '@/lib/content-links'
+import { LinkifiedText } from '@/components/content/linkified-text'
 import { postsAPI, bookmarksAPI, meetingsAPI, messagesAPI } from '@/services/api'
 import {
   FEED_CATEGORIES,
@@ -50,6 +51,41 @@ import { formatTimeAgo, getInitials, roleLabel } from '@/lib/utils/format'
 import { toast } from 'sonner'
 
 const ECOSYSTEM_PAGE_SIZE = 12
+
+function StatPill({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="rounded-xl border border-border/40 bg-secondary/20 px-4 py-3">
+      <p className="text-lg font-semibold text-foreground">{value}</p>
+      <p className="text-[11px] text-muted-foreground">{label}</p>
+    </div>
+  )
+}
+
+function EcosystemSection({
+  title,
+  subtitle,
+  items,
+  children,
+}: {
+  title: string
+  subtitle?: string
+  items?: any[]
+  children: React.ReactNode
+}) {
+  const count = items?.length ?? 0
+  return (
+    <section className="space-y-3">
+      <div className="flex items-end justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold text-foreground">{title}</h2>
+          {subtitle && <p className="text-xs text-muted-foreground mt-0.5">{subtitle}</p>}
+        </div>
+        <p className="text-xs text-muted-foreground shrink-0">{count > 0 ? `${count} items` : ''}</p>
+      </div>
+      {children}
+    </section>
+  )
+}
 
 function countActiveFilters(f: EcosystemFilters): number {
   let n = 0
@@ -290,6 +326,18 @@ export default function EcosystemPage() {
     })
   }, [feedPosts, searchQuery, filters])
 
+  const sections = useMemo(() => {
+    const posts = filteredFeed
+    const score = (p: any) => (p.likes_count ?? 0) * 2 + (p.comments_count ?? 0) + (p.shares_count ?? 0)
+    const trending = [...posts].sort((a, b) => score(b) - score(a)).slice(0, 6)
+    const opportunities = posts.filter((p) => p.post_type === 'opportunity').slice(0, 6)
+    const hiring = posts.filter((p) => p.post_type === 'hiring').slice(0, 6)
+    const funding = posts.filter((p) => p.post_type === 'funding').slice(0, 6)
+    const launches = posts.filter((p) => p.post_type === 'product_launch').slice(0, 6)
+    const updates = posts.filter((p) => p.post_type === 'startup_update' || p.post_type === 'text').slice(0, 9)
+    return { trending, opportunities, hiring, funding, launches, updates }
+  }, [filteredFeed])
+
   const canPublishUpdates = canCreateEcosystemUpdates(user?.role)
   const canPublishOpportunities = canCreateOpportunities(user?.role)
   const canPublishAnything = canPublishUpdates || canPublishOpportunities
@@ -297,6 +345,200 @@ export default function EcosystemPage() {
 
   const toggleComments = (postId: string) => {
     setExpandedComments((prev) => ({ ...prev, [postId]: !prev[postId] }))
+  }
+
+  const renderPremiumCard = (post: any, idx: number, keyPrefix: string) => {
+    const isSaved = savedPosts[post.id]
+    const commentsExpanded = expandedComments[post.id]
+    const postAuthorId = post.author?.id
+
+    return (
+      <motion.article
+        key={`${keyPrefix}-${post.id}`}
+        className="glass-card p-5 flex flex-col h-full hover:border-primary/30 transition-all duration-300 relative"
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.3, delay: Math.min(idx * 0.04, 0.4) }}
+      >
+        <div className="flex items-start justify-between gap-2 mb-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Link href={`/users/${postAuthorId}`}>
+              <Avatar className="w-10 h-10 border border-border/50 shrink-0">
+                <AvatarImage src={post.author?.avatar || ''} />
+                <AvatarFallback className="bg-primary/20 text-primary font-bold text-xs">
+                  {getInitials(post.author?.name || 'U')}
+                </AvatarFallback>
+              </Avatar>
+            </Link>
+            <div className="min-w-0">
+              <Link href={`/users/${postAuthorId}`} className="block">
+                <UserNameWithBadge
+                  name={post.author?.name || 'User'}
+                  verified={post.author?.is_verified}
+                  role={post.author?.role}
+                  badgeVariant="icon"
+                  nameClassName="font-semibold text-foreground hover:text-primary transition-colors text-sm truncate"
+                />
+              </Link>
+              <p className="text-[10px] text-muted-foreground truncate">{formatRoleLabel(post.author)}</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-1 shrink-0">
+            <span
+              className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${getBadgeStyles(post.post_type, post.author?.role)}`}
+            >
+              {getPostTypeLabel(post.post_type, post.author?.role, post.opportunity_details?.opportunity_type)}
+            </span>
+            <ActionMenu
+              isOwner={postAuthorId === user?.id}
+              reportType="ecosystem_post"
+              contentId={post.id}
+              copyLink={getPostLink(post.id)}
+              onEdit={
+                postAuthorId === user?.id
+                  ? () =>
+                      setEditPostTarget({
+                        id: post.id,
+                        content: post.content,
+                        media: post.media ?? (post.image_url ? [post.image_url] : []),
+                      })
+                  : undefined
+              }
+              onDelete={
+                postAuthorId === user?.id
+                  ? async () => {
+                      await postsAPI.deletePost(post.id)
+                      setFeedPosts((prev) => prev.filter((p) => p.id !== post.id))
+                      toast.success('Post deleted')
+                    }
+                  : undefined
+              }
+            />
+          </div>
+        </div>
+
+        {post.post_type === 'opportunity' && post.opportunity_details && (
+          <div className="mb-3 space-y-1.5 p-2.5 rounded-lg bg-secondary/20 border border-border/30">
+            <h4 className="font-semibold text-sm text-foreground line-clamp-2">{post.opportunity_details.title}</h4>
+            <p className="text-[11px] text-muted-foreground flex items-center gap-1">
+              <Building2 className="w-3 h-3 shrink-0" />
+              <span className="truncate">{post.opportunity_details.organization}</span>
+            </p>
+            {post.opportunity_details.application_link && (
+              <a
+                href={post.opportunity_details.application_link}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"
+              >
+                View details <ExternalLink className="w-3 h-3" />
+              </a>
+            )}
+          </div>
+        )}
+
+        <p className="text-sm text-foreground/90 leading-relaxed line-clamp-4 flex-1 whitespace-pre-wrap">
+          <LinkifiedText text={post.content} />
+        </p>
+
+        <p className="text-[10px] text-muted-foreground mt-2">{formatTimeAgo(post.created_at)}</p>
+
+        <div className="flex items-center justify-between pt-3 mt-3 border-t border-border/30 text-muted-foreground text-xs">
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => handleLike(post.id)}
+              className={`flex items-center gap-1 font-medium transition-colors ${
+                post.liked ? 'text-rose-500' : 'hover:text-rose-500'
+              }`}
+            >
+              <Heart className={`w-4 h-4 ${post.liked ? 'fill-rose-500 text-rose-500' : ''}`} />
+              {post.likes_count}
+            </button>
+            <button
+              type="button"
+              onClick={() => toggleComments(post.id)}
+              className="flex items-center gap-1 font-medium hover:text-primary transition-colors"
+            >
+              <MessageCircle className="w-4 h-4" />
+              {post.comments_count}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSave(post.id)}
+              className={`flex items-center gap-1 font-medium transition-colors ${
+                isSaved ? 'text-primary' : 'hover:text-primary'
+              }`}
+            >
+              <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-primary text-primary' : ''}`} />
+            </button>
+            <button
+              type="button"
+              onClick={() => copyPostLink(post.id)}
+              className="hover:text-foreground transition-colors"
+            >
+              <Share2 className="w-4 h-4" />
+            </button>
+          </div>
+
+          {postAuthorId !== user?.id && (
+            <div className="relative">
+              <Button
+                variant="outline"
+                size="sm"
+                className="text-[10px] h-7 px-2 border-primary/20 hover:border-primary/50 text-primary bg-primary/5"
+                onClick={() => setActiveContactPost(activeContactPost === post.id ? null : post.id)}
+              >
+                Connect
+              </Button>
+              {activeContactPost === post.id && (
+                <div className="absolute right-0 bottom-8 z-50 w-44 bg-popover border border-border shadow-xl rounded-xl p-1.5 space-y-1">
+                  <button
+                    type="button"
+                    disabled={!!startingChatUserId}
+                    onClick={() => {
+                      setActiveContactPost(null)
+                      void handleStartChat(postAuthorId)
+                    }}
+                    className="w-full text-left px-3 py-2 text-xs rounded-lg hover:bg-secondary text-foreground flex items-center gap-2 disabled:opacity-50"
+                  >
+                    <MessageSquare className="w-4 h-4 text-muted-foreground" /> Message
+                  </button>
+                  {post.author?.email && (
+                    <a
+                      href={`mailto:${post.author.email}?subject=RConnectX%20Ecosystem%20Connect`}
+                      onClick={() => setActiveContactPost(null)}
+                      className="w-full text-left px-3 py-2 text-xs rounded-lg hover:bg-secondary text-foreground flex items-center gap-2 block"
+                    >
+                      <Mail className="w-4 h-4 text-muted-foreground" /> Email
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveContactPost(null)
+                      setSchedulingUser(post.author)
+                    }}
+                    className="w-full text-left px-3 py-2 text-xs rounded-lg hover:bg-secondary text-foreground flex items-center gap-2"
+                  >
+                    <Calendar className="w-4 h-4 text-muted-foreground" /> Schedule
+                  </button>
+                  <div className="px-2 py-1">
+                    <ConnectButton userId={postAuthorId} size="sm" />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {commentsExpanded && (
+          <div className="mt-3 pt-3 border-t border-border/20">
+            <CommentThread postId={post.id} />
+          </div>
+        )}
+      </motion.article>
+    )
   }
 
   const headerActions = (
@@ -330,7 +572,7 @@ export default function EcosystemPage() {
 
   return (
     <AppShell title="Ecosystem" header={headerActions}>
-      <div className="max-w-7xl w-full mx-auto space-y-5 pb-8">
+      <div className="max-w-7xl w-full mx-auto space-y-6 pb-10">
         <div className="sm:hidden">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
@@ -357,6 +599,33 @@ export default function EcosystemPage() {
             </div>
           </div>
         )}
+
+        <div className="glass-card p-6 relative overflow-hidden">
+          <div className="absolute inset-0 bg-gradient-to-r from-primary/10 via-transparent to-accent/10 pointer-events-none" />
+          <div className="relative space-y-4">
+            <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
+              <div className="space-y-1">
+                <h1 className="text-2xl font-bold text-foreground">Premium Ecosystem</h1>
+                <p className="text-sm text-muted-foreground">
+                  Discover founders, funding, hiring, opportunities, and startup updates — curated from the RConnectX network.
+                </p>
+              </div>
+              {canPublishAnything && (
+                <Button size="sm" className="gap-1.5 h-9 glow-primary w-fit" onClick={() => setCreateOpen(true)}>
+                  <Plus className="w-3.5 h-3.5" />
+                  Publish
+                </Button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <StatPill label="Trending" value={sections.trending.length} />
+              <StatPill label="Opportunities" value={sections.opportunities.length} />
+              <StatPill label="Hiring" value={sections.hiring.length} />
+              <StatPill label="Updates" value={sections.updates.length} />
+            </div>
+          </div>
+        </div>
 
         <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
           {FEED_CATEGORIES.map((cat) => (
@@ -387,202 +656,82 @@ export default function EcosystemPage() {
             description="Try a different category or adjust your filters."
           />
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-            {filteredFeed.map((post, idx) => {
-              const isSaved = savedPosts[post.id]
-              const commentsExpanded = expandedComments[post.id]
-              const postAuthorId = post.author?.id
+          <div className="space-y-6">
+            <EcosystemSection
+              title="Trending in the ecosystem"
+              subtitle="High-engagement updates, launches, and opportunities"
+              items={sections.trending}
+            >
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                {sections.trending.map((post, idx) => renderPremiumCard(post, idx, 'trending'))}
+              </div>
+            </EcosystemSection>
 
-              return (
-                <motion.article
-                  key={post.id}
-                  className="glass-card p-5 flex flex-col h-full hover:border-primary/30 transition-all duration-300 relative"
-                  initial={{ opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.3, delay: Math.min(idx * 0.04, 0.4) }}
-                >
-                  <div className="flex items-start justify-between gap-2 mb-3">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <Link href={`/users/${postAuthorId}`}>
-                        <Avatar className="w-10 h-10 border border-border/50 shrink-0">
-                          <AvatarImage src={post.author?.avatar || ''} />
-                          <AvatarFallback className="bg-primary/20 text-primary font-bold text-xs">
-                            {getInitials(post.author?.name || 'U')}
-                          </AvatarFallback>
-                        </Avatar>
-                      </Link>
-                      <div className="min-w-0">
-                        <Link href={`/users/${postAuthorId}`} className="block">
-                          <UserNameWithBadge
-                            name={post.author?.name || 'User'}
-                            verified={post.author?.is_verified}
-                            role={post.author?.role}
-                            badgeVariant="icon"
-                            nameClassName="font-semibold text-foreground hover:text-primary transition-colors text-sm truncate"
-                          />
-                        </Link>
-                        <p className="text-[10px] text-muted-foreground truncate">{formatRoleLabel(post.author)}</p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <span
-                        className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${getBadgeStyles(post.post_type, post.author?.role)}`}
-                      >
-                        {getPostTypeLabel(post.post_type, post.author?.role, post.opportunity_details?.opportunity_type)}
-                      </span>
-                      <ActionMenu
-                        isOwner={postAuthorId === user?.id}
-                        reportType="ecosystem_post"
-                        contentId={post.id}
-                        copyLink={getPostLink(post.id)}
-                        onEdit={
-                          postAuthorId === user?.id
-                            ? () =>
-                                setEditPostTarget({
-                                  id: post.id,
-                                  content: post.content,
-                                  media: post.media ?? (post.image_url ? [post.image_url] : []),
-                                })
-                            : undefined
-                        }
-                        onDelete={
-                          postAuthorId === user?.id
-                            ? async () => {
-                                await postsAPI.deletePost(post.id)
-                                setFeedPosts((prev) => prev.filter((p) => p.id !== post.id))
-                                toast.success('Post deleted')
-                              }
-                            : undefined
-                        }
-                      />
-                    </div>
-                  </div>
+            <EcosystemSection
+              title="Funding rounds"
+              subtitle="Startup fundraising, investor participation, and momentum"
+              items={sections.funding}
+            >
+              {sections.funding.length > 0 ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                  {sections.funding.map((post, idx) => renderPremiumCard(post, idx, 'funding'))}
+                </div>
+              ) : (
+                <EmptyState icon={Building2} title="No funding posts yet" description="Funding updates will appear here." />
+              )}
+            </EcosystemSection>
 
-                  {post.post_type === 'opportunity' && post.opportunity_details && (
-                    <div className="mb-3 space-y-1.5 p-2.5 rounded-lg bg-secondary/20 border border-border/30">
-                      <h4 className="font-semibold text-sm text-foreground line-clamp-2">
-                        {post.opportunity_details.title}
-                      </h4>
-                      <p className="text-[11px] text-muted-foreground flex items-center gap-1">
-                        <Building2 className="w-3 h-3 shrink-0" />
-                        <span className="truncate">{post.opportunity_details.organization}</span>
-                      </p>
-                      {post.opportunity_details.application_link && (
-                        <a
-                          href={post.opportunity_details.application_link}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"
-                        >
-                          View details <ExternalLink className="w-3 h-3" />
-                        </a>
-                      )}
-                    </div>
-                  )}
+            <EcosystemSection
+              title="Hiring boards"
+              subtitle="Talent requirements, roles, and startup hiring activity"
+              items={sections.hiring}
+            >
+              {sections.hiring.length > 0 ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                  {sections.hiring.map((post, idx) => renderPremiumCard(post, idx, 'hiring'))}
+                </div>
+              ) : (
+                <EmptyState icon={MessageSquare} title="No hiring posts yet" description="Hiring updates will appear here." />
+              )}
+            </EcosystemSection>
 
-                  <p className="text-sm text-foreground/90 leading-relaxed line-clamp-4 flex-1 whitespace-pre-wrap">
-                    {post.content}
-                  </p>
+            <EcosystemSection
+              title="Opportunities"
+              subtitle="Collaboration, internships, jobs, and partner openings"
+              items={sections.opportunities}
+            >
+              {sections.opportunities.length > 0 ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                  {sections.opportunities.map((post, idx) => renderPremiumCard(post, idx, 'opportunity'))}
+                </div>
+              ) : (
+                <EmptyState icon={Rocket} title="No opportunities yet" description="Opportunity posts will appear here." />
+              )}
+            </EcosystemSection>
 
-                  <p className="text-[10px] text-muted-foreground mt-2">{formatTimeAgo(post.created_at)}</p>
+            <EcosystemSection
+              title="Product launches"
+              subtitle="Fresh launches, feature drops, and release showcases"
+              items={sections.launches}
+            >
+              {sections.launches.length > 0 ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                  {sections.launches.map((post, idx) => renderPremiumCard(post, idx, 'launch'))}
+                </div>
+              ) : (
+                <EmptyState icon={Rocket} title="No launches yet" description="Launch announcements will appear here." />
+              )}
+            </EcosystemSection>
 
-                  <div className="flex items-center justify-between pt-3 mt-3 border-t border-border/30 text-muted-foreground text-xs">
-                    <div className="flex items-center gap-4">
-                      <button
-                        type="button"
-                        onClick={() => handleLike(post.id)}
-                        className={`flex items-center gap-1 font-medium transition-colors ${
-                          post.liked ? 'text-rose-500' : 'hover:text-rose-500'
-                        }`}
-                      >
-                        <Heart className={`w-4 h-4 ${post.liked ? 'fill-rose-500 text-rose-500' : ''}`} />
-                        {post.likes_count}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => toggleComments(post.id)}
-                        className="flex items-center gap-1 font-medium hover:text-primary transition-colors"
-                      >
-                        <MessageCircle className="w-4 h-4" />
-                        {post.comments_count}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleSave(post.id)}
-                        className={`flex items-center gap-1 font-medium transition-colors ${
-                          isSaved ? 'text-primary' : 'hover:text-primary'
-                        }`}
-                      >
-                        <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-primary text-primary' : ''}`} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => copyPostLink(post.id)}
-                        className="hover:text-foreground transition-colors"
-                      >
-                        <Share2 className="w-4 h-4" />
-                      </button>
-                    </div>
-
-                    {postAuthorId !== user?.id && (
-                      <div className="relative">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="text-[10px] h-7 px-2 border-primary/20 hover:border-primary/50 text-primary bg-primary/5"
-                          onClick={() => setActiveContactPost(activeContactPost === post.id ? null : post.id)}
-                        >
-                          Connect
-                        </Button>
-                        {activeContactPost === post.id && (
-                          <div className="absolute right-0 bottom-8 z-50 w-44 bg-popover border border-border shadow-xl rounded-xl p-1.5 space-y-1">
-                            <button
-                              type="button"
-                              disabled={!!startingChatUserId}
-                              onClick={() => {
-                                setActiveContactPost(null)
-                                void handleStartChat(postAuthorId)
-                              }}
-                              className="w-full text-left px-3 py-2 text-xs rounded-lg hover:bg-secondary text-foreground flex items-center gap-2 disabled:opacity-50"
-                            >
-                              <MessageSquare className="w-4 h-4 text-muted-foreground" /> Message
-                            </button>
-                            {post.author?.email && (
-                              <a
-                                href={`mailto:${post.author.email}?subject=RConnectX%20Ecosystem%20Connect`}
-                                onClick={() => setActiveContactPost(null)}
-                                className="w-full text-left px-3 py-2 text-xs rounded-lg hover:bg-secondary text-foreground flex items-center gap-2 block"
-                              >
-                                <Mail className="w-4 h-4 text-muted-foreground" /> Email
-                              </a>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setActiveContactPost(null)
-                                setSchedulingUser(post.author)
-                              }}
-                              className="w-full text-left px-3 py-2 text-xs rounded-lg hover:bg-secondary text-foreground flex items-center gap-2"
-                            >
-                              <Calendar className="w-4 h-4 text-muted-foreground" /> Schedule
-                            </button>
-                            <div className="px-2 py-1">
-                              <ConnectButton userId={postAuthorId} size="sm" />
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  {commentsExpanded && (
-                    <div className="mt-3 pt-3 border-t border-border/20">
-                      <CommentThread postId={post.id} />
-                    </div>
-                  )}
-                </motion.article>
-              )
-            })}
+            <EcosystemSection
+              title="Startup updates"
+              subtitle="Milestones, progress reports, and ecosystem narratives"
+              items={sections.updates}
+            >
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                {sections.updates.map((post, idx) => renderPremiumCard(post, idx, 'update'))}
+              </div>
+            </EcosystemSection>
           </div>
         )}
 

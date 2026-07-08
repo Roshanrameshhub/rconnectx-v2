@@ -8,6 +8,7 @@ import { getInitials } from '@/lib/utils/format'
 import { getMediaUrl } from '@/lib/config/api'
 import { handleMediaImageError } from '@/lib/utils/media'
 import type { AdminContentPost } from '@/lib/types/api'
+import { LinkifiedText } from '@/components/content/linkified-text'
 
 interface AdminPostCardProps {
   post: AdminContentPost
@@ -47,7 +48,9 @@ export function AdminPostCard({ post, onPin, onUnpin, pinning }: AdminPostCardPr
         )}
       </div>
 
-      <p className="text-sm text-slate-300 whitespace-pre-wrap line-clamp-4">{post.content}</p>
+      <p className="text-sm text-slate-300 whitespace-pre-wrap line-clamp-4">
+        <LinkifiedText text={post.content} />
+      </p>
 
       {media.length > 0 && (
         <div className="flex gap-2 overflow-x-auto">

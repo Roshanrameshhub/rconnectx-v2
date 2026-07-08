@@ -19,6 +19,7 @@ import {
 import type { DashboardAnnouncement } from '@/lib/types/api'
 import { formatTimeAgo } from '@/lib/utils/format'
 import { dashboardAPI } from '@/services/api'
+import { LinkifiedText } from '@/components/content/linkified-text'
 
 interface AnnouncementsPanelProps {
   open: boolean
@@ -75,7 +76,9 @@ export function AnnouncementsPanel({
                         {announcementPriorityLabel(ann.priority)}
                       </span>
                     </div>
-                    <p className="text-sm text-muted-foreground">{ann.content}</p>
+                    <p className="text-sm text-muted-foreground whitespace-pre-wrap">
+                      <LinkifiedText text={ann.content} />
+                    </p>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-3 text-xs text-muted-foreground">
                       <span>By {ann.created_by_name || 'RConnectX Team'}</span>
                       {ann.created_at && <span>{formatTimeAgo(ann.created_at)}</span>}

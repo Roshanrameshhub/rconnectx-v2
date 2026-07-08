@@ -7,6 +7,7 @@ import { AppShell } from '@/components/layout/app-shell'
 import { CardSkeleton } from '@/components/ui/loading-skeleton'
 import { useProtectedRoute } from '@/lib/hooks/use-protected-route'
 import { useStartup } from '@/lib/hooks/api/use-startups'
+import { LinkifiedText } from '@/components/content/linkified-text'
 
 
 
@@ -38,7 +39,9 @@ export default function EcosystemDetailPage({ params }: { params: Promise<{ id: 
     <AppShell title={startup.name}>
       <div className="max-w-3xl mx-auto space-y-6">
         <div className="glass-card p-6">
-          <p className="text-muted-foreground">{startup.description}</p>
+          <p className="text-muted-foreground whitespace-pre-wrap">
+            <LinkifiedText text={startup.description} />
+          </p>
           <div className="flex flex-wrap gap-2 mt-4 text-sm text-muted-foreground">
             {startup.industry && <span>{startup.industry}</span>}
             {startup.stage && <span>· {startup.stage}</span>}
@@ -57,8 +60,8 @@ export default function EcosystemDetailPage({ params }: { params: Promise<{ id: 
 
         <div className="glass-card p-6 space-y-4">
           <h2 className="text-lg font-semibold text-foreground">About Venture</h2>
-          <p className="text-muted-foreground leading-relaxed">
-            {startup.description || 'No additional details available.'}
+          <p className="text-muted-foreground leading-relaxed whitespace-pre-wrap">
+            <LinkifiedText text={startup.description || 'No additional details available.'} />
           </p>
         </div>
 

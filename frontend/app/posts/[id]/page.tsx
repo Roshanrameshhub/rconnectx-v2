@@ -14,6 +14,7 @@ import { useCommentPost, useLikePost, usePost } from '@/lib/hooks/api/use-posts'
 import { mapPostToFeedView } from '@/lib/mappers/posts'
 import { UserNameWithBadge } from '@/components/social/verified-badge'
 import { formatTimeAgo, getInitials } from '@/lib/utils/format'
+import { LinkifiedText } from '@/components/content/linkified-text'
 
 export default function PostDetailPage({ params }: { params: Promise<{ id: string }> }) {
   useProtectedRoute()
@@ -88,7 +89,9 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
                 />
                 <span className="text-sm text-muted-foreground">· {view.time}</span>
               </div>
-              <p className="mt-3 text-foreground whitespace-pre-wrap">{view.content}</p>
+              <p className="mt-3 text-foreground whitespace-pre-wrap">
+                <LinkifiedText text={view.content} />
+              </p>
               <div className="flex items-center gap-4 mt-4">
                 <button
                   type="button"

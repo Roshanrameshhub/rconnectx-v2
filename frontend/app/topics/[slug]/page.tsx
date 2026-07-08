@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { CardSkeleton } from '@/components/ui/loading-skeleton'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { getInitials } from '@/lib/utils/format'
+import { LinkifiedText } from '@/components/content/linkified-text'
 
 export default function TopicPage() {
   useProtectedRoute()
@@ -71,7 +72,9 @@ export default function TopicPage() {
                     {data.posts.map((post: any) => (
                       <Link key={post.id} href={`/posts/${post.id}`} className="glass-card p-4 hover:border-primary/40 transition-all">
                         <p className="font-medium text-foreground">{post.author.name}</p>
-                        <p className="text-sm text-muted-foreground line-clamp-2">{post.content}</p>
+                        <p className="text-sm text-muted-foreground line-clamp-2">
+                          <LinkifiedText text={post.content} />
+                        </p>
                       </Link>
                     ))}
                   </div>
@@ -110,7 +113,9 @@ export default function TopicPage() {
                       {data.startups.map((startup: any) => (
                         <Link key={startup.id} href={`/ecosystem/${startup.id}`} className="block p-3 rounded-xl hover:bg-secondary/50 transition-all">
                           <p className="font-medium text-foreground">{startup.name}</p>
-                          <p className="text-sm text-muted-foreground truncate">{startup.description || 'No description.'}</p>
+                          <p className="text-sm text-muted-foreground truncate">
+                            <LinkifiedText text={startup.description || 'No description.'} />
+                          </p>
                         </Link>
                       ))}
                     </div>
