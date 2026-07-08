@@ -50,6 +50,8 @@ export default function DashboardPage() {
   const [pinnedPosts, setPinnedPosts] = useState<FeedPostView[]>([])
   const [officialPosts, setOfficialPosts] = useState<FeedPostView[]>([])
   const [announcements, setAnnouncements] = useState<DashboardAnnouncement[]>([])
+  const [activityExpanded, setActivityExpanded] = useState(false)
+  const [topicsExpanded, setTopicsExpanded] = useState(false)
 
   const dashboardQuery = useQuery({
     queryKey: queryKeys.dashboard.main,
@@ -301,26 +303,23 @@ export default function DashboardPage() {
               <p className="text-sm text-muted-foreground">Jump to your most used features</p>
             </div>
           </div>
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
             {quickAccessItems.map((item) => (
               <Link
                 key={item.title}
                 href={item.href}
-                className={`group relative overflow-hidden rounded-xl ${item.bgColor} border border-border/40 p-4 transition-all hover:scale-[1.02] hover:shadow-lg min-h-[140px] flex flex-col`}
+                className={`group relative overflow-hidden rounded-xl ${item.bgColor} border border-border/40 p-3 transition-all hover:scale-[1.01] hover:shadow-md min-h-0 flex flex-col`}
               >
-                <div className={`rounded-lg p-2.5 ${item.iconColor} bg-white/60 dark:bg-white/10 w-fit`}>
+                <div className={`rounded-lg p-2 ${item.iconColor} bg-white/60 dark:bg-white/10 w-fit`}>
                   <item.icon className="w-5 h-5" />
                 </div>
-                <div className="flex-1 mt-3">
-                  <h3 className="font-semibold text-foreground group-hover:text-primary transition-colors text-sm">
+                <div className="flex-1 mt-2">
+                  <h3 className="font-semibold text-foreground group-hover:text-primary transition-colors text-sm leading-tight">
                     {item.title}
                   </h3>
-                  <p className="text-xs text-muted-foreground line-clamp-2 mt-1">
-                    {item.description}
-                  </p>
                 </div>
                 <div className="flex items-center gap-1 mt-2 text-xs font-medium text-primary">
-                  <span>Access</span>
+                  <span>Go</span>
                   <ArrowRight className="w-3 h-3 group-hover:translate-x-1 transition-transform" />
                 </div>
                 <div className={`absolute bottom-0 left-0 right-0 h-0.5 bg-gradient-to-r ${item.color} opacity-0 group-hover:opacity-100 transition-opacity`} />
@@ -400,281 +399,139 @@ export default function DashboardPage() {
         {/* ROW 2: Feed + Recommendations */}
         <section className="grid gap-6 xl:grid-cols-[1.5fr_1fr]">
           <div className="glass-card p-6">
-            <div className="mb-4">
-              <h2 className="text-xl font-semibold text-foreground">Recent Activity</h2>
+            <div className="flex items-start justify-between gap-3 mb-4">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <Zap className="w-4 h-4 text-primary" />
+                  <h2 className="text-xl font-semibold text-foreground">Recent Activity</h2>
+                </div>
+                <p className="text-sm text-muted-foreground mt-1">
+                  {recentActivity.length} new activit{recentActivity.length === 1 ? 'y' : 'ies'}
+                </p>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                className="shrink-0"
+                onClick={() => setActivityExpanded((v) => !v)}
+              >
+                {activityExpanded ? 'Hide' : 'View'}
+                <ArrowRight className="w-3.5 h-3.5 ml-1" />
+              </Button>
             </div>
-            <div className="space-y-3">
-              {dashboardQuery.isLoading && <CardSkeleton count={3} />}
+
+            {dashboardQuery.isLoading && !activityExpanded && <CardSkeleton count={2} />}
+
+            {dashboardQuery.isError && !activityExpanded && (
+              <div className="text-center py-8 px-4">
+                <p className="text-sm text-destructive">Could not load recent activity.</p>
+                <Button variant="outline" size="sm" className="mt-3" onClick={() => void dashboardQuery.refetch()}>
+                  Retry
+                </Button>
+              </div>
+            )}
+
+            {(activityExpanded || dashboardQuery.isLoading || dashboardQuery.isError) && (
+              <div className="space-y-3">
+                {!dashboardQuery.isLoading && !dashboardQuery.isError && recentActivity.length === 0 && (
+                  <div className="text-center py-8 px-4">
+                    <p className="text-sm text-muted-foreground">No recent activity yet.</p>
+                  </div>
+                )}
+                {dashboardQuery.isLoading && <CardSkeleton count={3} />}
+                {dashboardQuery.isError && null}
+                {recentActivity.map((item: DashboardActivityItem) => {
+                  const Icon = activityIcon(item.type)
+                  const content = (
+                    <div className="flex items-start gap-3 p-4 rounded-xl border border-border/40 bg-secondary/10 hover:border-primary/30 transition-all">
+                      <div className="w-9 h-9 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+                        <Icon className="w-4 h-4 text-primary" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="font-semibold text-sm text-foreground">{item.title}</p>
+                        {item.description && (
+                          <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{item.description}</p>
+                        )}
+                        <p className="text-[11px] text-muted-foreground mt-1.5">{formatTimeAgo(item.occurred_at)}</p>
+                      </div>
+                    </div>
+                  )
+                  return item.link ? (
+                    <Link key={item.id} href={item.link}>
+                      {content}
+                    </Link>
+                  ) : (
+                    <div key={item.id}>{content}</div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-6">
+            <div className="glass-card p-6">
+              <div className="flex items-center justify-between gap-3 mb-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-primary" />
+                    <h2 className="text-xl font-semibold text-foreground">Recommended Connections</h2>
+                  </div>
+                  <p className="text-sm text-muted-foreground mt-1">
+                    {dashboard?.recommendations?.length ?? 0} suggestions
+                  </p>
+                </div>
+                <Button variant="outline" size="sm" className="shrink-0" asChild>
+                  <Link href="/network">View</Link>
+                </Button>
+              </div>
+
+              {dashboardQuery.isLoading && <CardSkeleton count={2} />}
+
               {dashboardQuery.isError && (
-                <div className="text-center py-8 px-4">
-                  <p className="text-sm text-destructive">Could not load recent activity.</p>
+                <div className="text-center py-4">
+                  <p className="text-sm text-destructive">Could not load recommendations.</p>
                   <Button
                     variant="outline"
                     size="sm"
-                    className="mt-3"
+                    className="mt-2"
                     onClick={() => void dashboardQuery.refetch()}
                   >
                     Retry
                   </Button>
                 </div>
               )}
-              {!dashboardQuery.isLoading && !dashboardQuery.isError && recentActivity.length === 0 && (
-                <div className="text-center py-8 px-4">
-                  <p className="text-sm text-muted-foreground">No recent activity yet.</p>
-                </div>
-              )}
-              {recentActivity.map((item: DashboardActivityItem) => {
-                const Icon = activityIcon(item.type)
-                const content = (
-                  <div className="flex items-start gap-3 p-4 rounded-xl border border-border/40 bg-secondary/10 hover:border-primary/30 transition-all">
-                    <div className="w-9 h-9 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-                      <Icon className="w-4 h-4 text-primary" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="font-semibold text-sm text-foreground">{item.title}</p>
-                      {item.description && (
-                        <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{item.description}</p>
-                      )}
-                      <p className="text-[11px] text-muted-foreground mt-1.5">{formatTimeAgo(item.occurred_at)}</p>
-                    </div>
-                  </div>
-                )
-                return item.link ? (
-                  <Link key={item.id} href={item.link}>
-                    {content}
-                  </Link>
-                ) : (
-                  <div key={item.id}>{content}</div>
-                )
-              })}
-            </div>
-          </div>
 
-          <div className="space-y-6">
-            <div className="glass-card p-6">
-              <div className="flex items-center justify-between gap-3 mb-6">
-                <div>
-                  <h2 className="text-xl font-semibold text-foreground">Top 5 Recommended Connections</h2>
-                  <p className="text-sm text-muted-foreground">Ranked by mutual connections, referrals, and shared profile signals</p>
-                </div>
-              </div>
-              <div className="space-y-4">
-                {dashboardQuery.isLoading && <CardSkeleton count={3} />}
-                {dashboardQuery.isError && (
-                  <div className="text-center py-4">
-                    <p className="text-sm text-destructive">Could not load recommendations.</p>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="mt-2"
-                      onClick={() => void dashboardQuery.refetch()}
-                    >
-                      Retry
-                    </Button>
-                  </div>
-                )}
-                {!dashboardQuery.isLoading && !dashboardQuery.isError && dashboard?.recommendations?.map((recommendation: any) => (
-                  <div key={recommendation.id} className="glass-card p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-start gap-3 min-w-0 flex-1">
-                        <Link href={`/users/${recommendation.id}`} className="shrink-0">
-                          <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-semibold">
-                            {getInitials(recommendation.name)}
-                          </div>
-                        </Link>
-                        <div className="min-w-0">
-                          <Link href={`/users/${recommendation.id}`} className="min-w-0 hover:text-primary transition-colors block">
-                            <p className="font-semibold text-foreground leading-none">{recommendation.name}</p>
-                            <p className="text-xs text-muted-foreground mt-1">{recommendation.role}</p>
-                          </Link>
-                          {recommendation.match != null && (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-primary bg-primary/10 border border-primary/20 px-2 py-0.5 rounded-full mt-2">
-                              <Sparkles className="w-3 h-3" />
-                              {String(recommendation.match).includes('%')
-                                ? recommendation.match
-                                : `${recommendation.match}%`}{' '}
-                              match
-                            </span>
-                          )}
-                          {recommendation.match_factors?.[0] && (
-                            <p className="text-xs text-muted-foreground mt-2 line-clamp-2">
-                              {recommendation.match_factors[0]}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                      <ConnectButton userId={String(recommendation.id)} size="sm" />
-                    </div>
-                  </div>
-                ))}
-                {!dashboardQuery.isLoading && !dashboardQuery.isError && dashboard?.recommendations?.length === 0 && (
-                  <p className="text-sm text-muted-foreground">No recommendations available yet.</p>
-                )}
-                {dashboard?.recommendations_has_more && (
-                  <Button variant="link" className="w-full text-xs" asChild>
-                    <Link href="/network">View More</Link>
-                  </Button>
-                )}
-              </div>
+              {!dashboardQuery.isLoading && !dashboardQuery.isError && (dashboard?.recommendations?.length ?? 0) === 0 && (
+                <p className="text-sm text-muted-foreground mt-3">No recommendations available yet.</p>
+              )}
             </div>
 
             <TrendingOpportunitiesWidget />
 
             <div className="glass-card p-6">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-lg font-semibold text-foreground">Connection Requests</h2>
-                <span className="bg-primary/20 text-primary text-xs font-bold px-2 py-0.5 rounded-full">
-                  {connectionRequests.length}
-                </span>
-              </div>
-              <div className="space-y-3">
-                {connectionRequests.slice(0, 2).map((req) => (
-                  <div key={req.id} className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <div className="h-8 w-8 rounded-full bg-secondary flex items-center justify-center text-xs shrink-0">
-                        {getInitials(req.sender?.name || 'U')}
-                      </div>
-                      <p className="text-sm font-medium truncate">{req.sender?.name || 'User'}</p>
-                    </div>
-                    <div className="flex gap-1.5 shrink-0">
-                      <Button
-                        size="sm"
-                        className="h-7 text-xs glow-primary"
-                        onClick={() => void handleAcceptRequest(req.id)}
-                        disabled={acceptConnection.isPending || rejectConnection.isPending}
-                      >
-                        Accept
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="h-7 text-xs"
-                        onClick={() => void handleDeclineRequest(req.id)}
-                        disabled={acceptConnection.isPending || rejectConnection.isPending}
-                      >
-                        Decline
-                      </Button>
-                    </div>
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <UserPlus className="w-4 h-4 text-primary" />
+                    <h2 className="text-lg font-semibold text-foreground">Connection Requests</h2>
                   </div>
-                ))}
-                {connectionRequests.length === 0 && (
-                  <p className="text-sm text-muted-foreground">No pending requests.</p>
-                )}
-                {connectionRequests.length > 0 && (
-                  <Button variant="link" className="w-full text-xs" asChild>
-                    <Link href="/network/requests">View all requests</Link>
-                  </Button>
-                )}
+                  <p className="text-sm text-muted-foreground mt-1">{connectionRequests.length} pending</p>
+                </div>
+                <Button variant="outline" size="sm" asChild className="shrink-0">
+                  <Link href="/network/requests">Review</Link>
+                </Button>
               </div>
+
+              {connectionRequestsQuery.isLoading && <CardSkeleton count={2} />}
+
+              {!connectionRequestsQuery.isLoading && connectionRequests.length === 0 && (
+                <p className="text-sm text-muted-foreground mt-3">No pending requests.</p>
+              )}
             </div>
           </div>
         </section>
 
-        {/* ROW 3: Notifications Preview + Messages Preview + Upcoming Meetings */}
-        <section className="grid gap-6 md:grid-cols-3">
-          <div className="glass-card p-6 flex flex-col">
-            <div className="flex items-center justify-between mb-6">
-              <div className="flex items-center gap-2">
-                <Check className="w-5 h-5 text-primary" />
-                <h2 className="text-lg font-semibold text-foreground">Notifications</h2>
-              </div>
-              <Button variant="ghost" size="sm" asChild>
-                <Link href="/notifications">See all</Link>
-              </Button>
-            </div>
-            <div className="space-y-3 flex-1">
-              {notifications.slice(0, 4).map((notification: any) => (
-                <div key={notification.id} className={`p-3 rounded-lg flex items-start justify-between gap-2 ${!notification.read_status ? 'bg-primary/5 border border-primary/20' : 'bg-secondary/20'}`}>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm text-foreground break-words line-clamp-2">
-                      <LinkifiedText text={notification.content} />
-                    </p>
-                    <p className="text-[10px] text-muted-foreground mt-1">
-                      {formatTimeAgo(notification.created_at)}
-                    </p>
-                  </div>
-                </div>
-              ))}
-              {notifications.length === 0 && (
-                <p className="text-sm text-muted-foreground py-2">No new notifications yet.</p>
-              )}
-            </div>
-          </div>
-
-          <div className="glass-card p-6 flex flex-col">
-            <div className="flex items-center justify-between mb-6">
-              <div className="flex items-center gap-2">
-                <MessageSquare className="w-5 h-5 text-accent" />
-                <h2 className="text-lg font-semibold text-foreground">Messages</h2>
-              </div>
-              <Button variant="ghost" size="sm" asChild>
-                <Link href="/messages">Inbox</Link>
-              </Button>
-            </div>
-            <div className="space-y-3 flex-1">
-              {conversationsQuery.isLoading && (
-                <p className="text-sm text-muted-foreground py-2">Loading messages...</p>
-              )}
-              {!conversationsQuery.isLoading &&
-                unreadConversations.slice(0, 4).map((conv) => (
-                  <Link
-                    key={conv.id}
-                    href={`/messages?conversation=${conv.id}`}
-                    className="p-3 rounded-lg bg-secondary/20 flex items-center gap-3 hover:bg-secondary/30 transition-colors"
-                  >
-                    <Avatar className="w-8 h-8 shrink-0">
-                      <AvatarImage src={getMediaUrl(conv.user.avatar)} />
-                      <AvatarFallback className="bg-accent/20 text-accent text-xs">
-                        {getInitials(conv.user.name)}
-                      </AvatarFallback>
-                    </Avatar>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="text-sm font-medium text-foreground truncate">{conv.user.name}</p>
-                        <span className="text-[10px] text-muted-foreground shrink-0">{conv.time}</span>
-                      </div>
-                      <p className="text-xs text-muted-foreground truncate">
-                        {getLastMessagePreview(conv.lastMessage)}
-                      </p>
-                    </div>
-                    <span className="min-w-[18px] h-4.5 rounded-full bg-primary text-primary-foreground text-[9px] font-bold flex items-center justify-center px-1 shrink-0">
-                      {conv.unread > 9 ? '9+' : conv.unread}
-                    </span>
-                  </Link>
-                ))}
-              {!conversationsQuery.isLoading && unreadConversations.length === 0 && (
-                <p className="text-sm text-muted-foreground py-2">No unread messages</p>
-              )}
-            </div>
-          </div>
-
-          <div className="glass-card p-6 flex flex-col">
-            <div className="flex items-center justify-between mb-6">
-              <div className="flex items-center gap-2">
-                <Calendar className="w-5 h-5 text-glow-lavender" />
-                <h2 className="text-lg font-semibold text-foreground">Upcoming Meetings</h2>
-              </div>
-            </div>
-            <div className="space-y-3 flex-1">
-              {meetings.slice(0, 4).map((meeting: any) => (
-                <div key={meeting.id} className="p-3 rounded-lg bg-secondary/20">
-                  <p className="text-sm font-medium text-foreground truncate">{meeting.title}</p>
-                  <div className="flex items-center justify-between mt-2">
-                    <p className="text-xs text-muted-foreground">{new Date(meeting.dateTime).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</p>
-                    {meeting.meetLink && (
-                      <a href={meeting.meetLink} target="_blank" rel="noreferrer" className="text-[10px] bg-primary/20 text-primary px-2 py-0.5 rounded-full hover:bg-primary/30 transition-colors">
-                        Join Meet
-                      </a>
-                    )}
-                  </div>
-                </div>
-              ))}
-              {meetings.length === 0 && (
-                <p className="text-sm text-muted-foreground py-2">No upcoming meetings scheduled.</p>
-              )}
-            </div>
-          </div>
-        </section>
+        {/* ROW 3 intentionally omitted (Notifications/Messages/Meetings live in global nav pages) */}
 
         {/* ROW 4: Tech News + Trending Topics + Country Discovery */}
         <section className="grid gap-6 md:grid-cols-3">
@@ -684,18 +541,24 @@ export default function DashboardPage() {
                 <FileText className="w-5 h-5 text-primary" />
                 <h2 className="text-lg font-semibold text-foreground">Tech News</h2>
               </div>
-              <Button variant="ghost" size="sm" asChild>
-                <Link href="/news">All</Link>
+              <Button variant="outline" size="sm" asChild className="shrink-0">
+                <Link href="/news">Read</Link>
               </Button>
             </div>
-            <div className="space-y-4">
-              {(techNews.length ? techNews : startupNews).slice(0, 3).map((article: any) => (
-                <a key={article.id} href={article.url} target="_blank" rel="noreferrer" className="block group">
-                  <p className="text-sm font-medium text-foreground line-clamp-2 group-hover:text-primary transition-colors">{article.title}</p>
-                  <p className="text-xs text-muted-foreground mt-1">{article.source?.name || 'News'} • {formatTimeAgo(article.publishedAt)}</p>
-                </a>
-              ))}
-              {techNews.length === 0 && startupNews.length === 0 && <p className="text-sm text-muted-foreground">No news available.</p>}
+
+            <div className="space-y-2">
+              {(techNews.length || startupNews.length) > 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  Latest updates: {(techNews.length ? techNews : startupNews).length} article{(techNews.length ? techNews : startupNews).length === 1 ? '' : 's'}
+                </p>
+              ) : (
+                <p className="text-sm text-muted-foreground">No news available.</p>
+              )}
+
+              <div className="flex items-center gap-2 text-xs text-muted-foreground pt-1">
+                <Clock className="w-3.5 h-3.5" />
+                <span>Curated from our latest feeds</span>
+              </div>
             </div>
           </div>
 
@@ -706,21 +569,41 @@ export default function DashboardPage() {
                 <h2 className="text-lg font-semibold text-foreground">Trending Topics</h2>
               </div>
             </div>
-            <div className="flex flex-wrap gap-2">
-              {topicsQuery.isLoading && <p className="text-sm text-muted-foreground">Loading topics...</p>}
-              {!topicsQuery.isLoading && topics.length === 0 && (
-                <p className="text-sm text-muted-foreground">No trending topics available.</p>
-              )}
-              {topics.slice(0, 8).map((topic: any) => (
-                <Link
-                  key={topic.id}
-                  href={`/topics/${encodeURIComponent(topic.id)}`}
-                  className="px-3 py-1.5 rounded-full bg-secondary/30 text-sm hover:bg-secondary/50 transition-colors"
-                >
-                  #{topic.name.replace(/\s+/g, '')}
-                </Link>
-              ))}
+
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-sm text-muted-foreground">
+                  {topicsQuery.isLoading ? 'Loading…' : `${topics.length} trending topic${topics.length === 1 ? '' : 's'}`}
+                </p>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setTopicsExpanded((v) => !v)}
+                className="shrink-0"
+              >
+                {topicsExpanded ? 'Hide' : 'Explore'}
+                <ArrowRight className="w-3.5 h-3.5 ml-1" />
+              </Button>
             </div>
+
+            {topicsExpanded && (
+              <div className="flex flex-wrap gap-2 mt-4">
+                {topicsQuery.isLoading && <p className="text-sm text-muted-foreground">Loading topics...</p>}
+                {!topicsQuery.isLoading && topics.length === 0 && (
+                  <p className="text-sm text-muted-foreground">No trending topics available.</p>
+                )}
+                {topics.slice(0, 8).map((topic: any) => (
+                  <Link
+                    key={topic.id}
+                    href={`/topics/${encodeURIComponent(topic.id)}`}
+                    className="px-3 py-1.5 rounded-full bg-secondary/30 text-sm hover:bg-secondary/50 transition-colors"
+                  >
+                    #{topic.name.replace(/\s+/g, '')}
+                  </Link>
+                ))}
+              </div>
+            )}
           </div>
 
           <TrendingSkillsWidget />

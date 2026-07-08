@@ -140,7 +140,6 @@ export function TrendingOpportunitiesWidget() {
       return posts
         .filter((p) => p.post_type === 'opportunity' && isOpportunityActive(p))
         .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-        .slice(0, 5)
     },
     enabled: authReady,
     staleTime: 1000 * 60 * 3,
@@ -173,26 +172,31 @@ export function TrendingOpportunitiesWidget() {
         </p>
       )}
 
-      {!opportunitiesQuery.isLoading && !opportunitiesQuery.isError && opportunities.length === 0 && (
-        <motion.div
-          initial={{ opacity: 0, scale: 0.98 }}
-          animate={{ opacity: 1, scale: 1 }}
-          className="rounded-2xl border border-dashed border-border/60 bg-secondary/20 px-6 py-10 text-center"
-        >
-          <Briefcase className="mx-auto mb-3 h-10 w-10 text-muted-foreground/60" />
-          <p className="text-sm font-medium text-foreground">No active opportunities available.</p>
-          <p className="mt-1 text-sm text-muted-foreground">Explore the Ecosystem.</p>
-          <Button className="mt-4" size="sm" asChild>
-            <Link href="/ecosystem?category=opportunities">Explore Ecosystem</Link>
-          </Button>
-        </motion.div>
+      {!opportunitiesQuery.isLoading && !opportunitiesQuery.isError && (
+        <div className="mt-2">
+          {opportunities.length === 0 ? (
+            <motion.div
+              initial={{ opacity: 0, scale: 0.98 }}
+              animate={{ opacity: 1, scale: 1 }}
+              className="rounded-2xl border border-dashed border-border/60 bg-secondary/20 px-6 py-8 text-center"
+            >
+              <Briefcase className="mx-auto mb-3 h-10 w-10 text-muted-foreground/60" />
+              <p className="text-sm font-medium text-foreground">No active opportunities right now.</p>
+              <p className="mt-1 text-sm text-muted-foreground">Check back soon or explore the Ecosystem.</p>
+            </motion.div>
+          ) : (
+            <div className="flex items-center justify-between gap-3 rounded-2xl border border-border/50 bg-background/40 px-5 py-4">
+              <div className="min-w-0">
+                <p className="text-sm text-muted-foreground">Active right now</p>
+                <h3 className="text-2xl font-semibold text-foreground">{opportunities.length} active</h3>
+              </div>
+              <Button variant="secondary" size="sm" asChild className="shrink-0">
+                <Link href="/ecosystem?category=opportunities">Explore</Link>
+              </Button>
+            </div>
+          )}
+        </div>
       )}
-
-      <div className="relative space-y-3">
-        {opportunities.map((post, index) => (
-          <OpportunityCard key={post.id} post={post} index={index} />
-        ))}
-      </div>
     </section>
   )
 }
