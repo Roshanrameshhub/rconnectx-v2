@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { ImageIcon, ListChecks, Loader2, Plus, Type, X } from 'lucide-react'
+import { ImageIcon, ListChecks, Loader2, Plus, Sparkles, Type, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog'
 import { ImageUploader } from '@/components/social/image-uploader'
 import { postsAPI } from '@/services/api'
+import { AI_WRITING_PROMPTS, improvePostDraft } from '@/services/ai-writing'
 import { useAuthStore } from '@/lib/store'
 import { FEED_POST_TYPES, normalizeFeedPostType, type FeedCreatePostType } from '@/lib/feed/post-create'
 import { toast } from 'sonner'
@@ -21,6 +22,7 @@ interface CreatePostModalProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   onPosted: () => void
+  initialType?: FeedCreatePostType
 }
 
 function emptyPollOptions() {
@@ -30,7 +32,12 @@ function emptyPollOptions() {
   ]
 }
 
-export function CreatePostModal({ open, onOpenChange, onPosted }: CreatePostModalProps) {
+export function CreatePostModal({
+  open,
+  onOpenChange,
+  onPosted,
+  initialType = 'text',
+}: CreatePostModalProps) {
   const userRole = useAuthStore((s) => s.user?.role)
   const [postType, setPostType] = useState<FeedCreatePostType>('text')
   const [postContent, setPostContent] = useState('')
@@ -39,6 +46,7 @@ export function CreatePostModal({ open, onOpenChange, onPosted }: CreatePostModa
   const [uploadedMedia, setUploadedMedia] = useState<string[]>([])
   const [submitting, setSubmitting] = useState(false)
   const [caption, setCaption] = useState('')
+  const [aiLoading, setAiLoading] = useState(false)
 
   const resetForm = () => {
     setPostType('text')
@@ -52,8 +60,8 @@ export function CreatePostModal({ open, onOpenChange, onPosted }: CreatePostModa
   useEffect(() => {
     if (!open) return
     resetForm()
-    setPostType(normalizeFeedPostType(userRole, 'text'))
-  }, [open, userRole])
+    setPostType(normalizeFeedPostType(userRole, initialType))
+  }, [open, userRole, initialType])
 
   const charCount = postContent.length
   const canSubmit = useMemo(() => {
@@ -63,9 +71,31 @@ export function CreatePostModal({ open, onOpenChange, onPosted }: CreatePostModa
   }, [postType, postContent, uploadedMedia.length, caption])
 
   const handleClose = (next: boolean) => {
-    if (!submitting) {
+    if (!submitting && !aiLoading) {
       if (!next) resetForm()
       onOpenChange(next)
+    }
+  }
+
+  const handleAiAssist = async (tone: (typeof AI_WRITING_PROMPTS)[number]['tone']) => {
+    const draft = postType === 'image' ? caption : postContent
+    if (!draft.trim()) {
+      toast.error('Write a draft first, then ask AI to improve it')
+      return
+    }
+    setAiLoading(true)
+    try {
+      const result = await improvePostDraft({ content: draft, tone })
+      if (postType === 'image') setCaption(result.improved)
+      else setPostContent(result.improved)
+      toast.success('Draft improved')
+    } catch {
+      // TODO: Remove once POST /api/ai/improve-post exists
+      toast.message('AI writing assistant', {
+        description: 'UI is ready. Backend endpoint /api/ai/improve-post is not connected yet.',
+      })
+    } finally {
+      setAiLoading(false)
     }
   }
 
@@ -128,13 +158,13 @@ export function CreatePostModal({ open, onOpenChange, onPosted }: CreatePostModa
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto rounded-[20px]">
         <DialogHeader>
-          <DialogTitle>Create post</DialogTitle>
+          <DialogTitle className="tracking-tight">Create post</DialogTitle>
         </DialogHeader>
 
         <div className="space-y-4 pt-2">
-          <div className="grid grid-cols-3 gap-2 rounded-xl border border-border/60 bg-secondary/20 p-1">
+          <div className="grid grid-cols-3 gap-1.5 rounded-[14px] border border-border bg-muted/40 p-1">
             {FEED_POST_TYPES.map((type) => {
               const active = postType === type
               return (
@@ -142,8 +172,8 @@ export function CreatePostModal({ open, onOpenChange, onPosted }: CreatePostModa
                   key={type}
                   type="button"
                   onClick={() => setPostType(type)}
-                  className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors ${
-                    active ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                  className={`inline-flex items-center justify-center gap-2 rounded-[10px] px-3 py-2.5 text-sm font-medium transition-all ${
+                    active ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
                   }`}
                 >
                   {type === 'text' && <Type className="h-4 w-4" />}
@@ -161,10 +191,10 @@ export function CreatePostModal({ open, onOpenChange, onPosted }: CreatePostModa
                 placeholder="Share a thought, update, question, or resource..."
                 value={postContent}
                 onChange={(e) => setPostContent(e.target.value)}
-                className="min-h-[220px] bg-secondary/20 border-border/50 resize-y text-base leading-6"
+                className="min-h-[200px] resize-y text-base leading-relaxed"
               />
-              <div className="flex items-center justify-end text-xs text-muted-foreground">
-                {charCount} characters
+              <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                <span>{charCount} characters</span>
               </div>
             </div>
           )}
@@ -175,7 +205,7 @@ export function CreatePostModal({ open, onOpenChange, onPosted }: CreatePostModa
                 placeholder="Add an optional caption..."
                 value={caption}
                 onChange={(e) => setCaption(e.target.value)}
-                className="min-h-[96px] bg-secondary/20 border-border/50 resize-none text-sm"
+                className="min-h-[96px] resize-none text-sm"
               />
               <ImageUploader
                 onUpload={(urls) => setUploadedMedia((prev) => [...prev, ...urls])}
@@ -194,7 +224,7 @@ export function CreatePostModal({ open, onOpenChange, onPosted }: CreatePostModa
                 placeholder="Ask your poll question..."
                 value={postContent}
                 onChange={(e) => setPostContent(e.target.value)}
-                className="min-h-[96px] bg-secondary/20 border-border/50 resize-none text-sm"
+                className="min-h-[96px] resize-none text-sm"
               />
               <div className="space-y-2">
                 {pollOptions.map((opt, idx) => (
@@ -207,7 +237,7 @@ export function CreatePostModal({ open, onOpenChange, onPosted }: CreatePostModa
                           prev.map((o) => (o.id === opt.id ? { ...o, text: e.target.value } : o))
                         )
                       }
-                      className="h-10 bg-secondary/20"
+                      className="h-10"
                     />
                     {pollOptions.length > 2 && (
                       <Button
@@ -242,7 +272,7 @@ export function CreatePostModal({ open, onOpenChange, onPosted }: CreatePostModa
                 <select
                   value={pollDuration}
                   onChange={(e) => setPollDuration(e.target.value)}
-                  className="h-9 w-full rounded-md border border-border/50 bg-secondary/20 px-2 text-sm"
+                  className="h-10 w-full rounded-[14px] border border-border bg-card px-3 text-sm"
                 >
                   <option>1 day</option>
                   <option>3 days</option>
@@ -253,16 +283,48 @@ export function CreatePostModal({ open, onOpenChange, onPosted }: CreatePostModa
             </div>
           )}
 
+          {/* AI writing assistant — UI ready; backend TODO */}
+          {(postType === 'text' || postType === 'image' || postType === 'poll') && (
+            <div className="rounded-[14px] border border-violet-200 bg-violet-50/60 p-3 space-y-2">
+              <div className="flex items-center gap-2 text-sm font-medium text-violet-800">
+                <Sparkles className="w-4 h-4" />
+                AI writing assistant
+              </div>
+              <p className="text-[11px] text-violet-700/80">
+                Improve tone before publishing. Backend endpoint pending.
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {AI_WRITING_PROMPTS.map((prompt) => (
+                  <Button
+                    key={prompt.id}
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-8 text-xs border-violet-200 bg-white hover:bg-violet-50"
+                    disabled={aiLoading || submitting}
+                    onClick={() => void handleAiAssist(prompt.tone)}
+                  >
+                    {aiLoading ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : null}
+                    {prompt.label}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="outline" onClick={() => handleClose(false)} disabled={submitting}>
               Cancel
             </Button>
-            <Button
-              className="glow-primary"
-              disabled={!canSubmit || submitting}
-              onClick={() => void handleSubmit()}
-            >
-              {submitting ? <><Loader2 className="h-4 w-4 mr-1 animate-spin" />Posting...</> : 'Post'}
+            <Button disabled={!canSubmit || submitting} onClick={() => void handleSubmit()}>
+              {submitting ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+                  Posting...
+                </>
+              ) : (
+                'Post'
+              )}
             </Button>
           </div>
         </div>

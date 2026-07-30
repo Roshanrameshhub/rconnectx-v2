@@ -24,10 +24,11 @@ export function TypingIndicator({ userName = 'User', className = '' }: TypingInd
   }
 
   return (
-    <div className={`flex items-center gap-2 text-sm text-muted-foreground ${className}`}>
-      <span>{userName} is typing</span>
+    <div className={`flex items-center gap-2 text-xs text-muted-foreground ${className}`}>
+      <span className="font-medium">{userName}</span>
+      <span>is typing</span>
       <motion.div
-        className="flex gap-1"
+        className="flex gap-1 ml-0.5"
         variants={containerVariants}
         initial="hidden"
         animate="visible"
@@ -35,12 +36,13 @@ export function TypingIndicator({ userName = 'User', className = '' }: TypingInd
         {[0, 1, 2].map((i) => (
           <motion.div
             key={i}
-            className="w-2 h-2 bg-muted-foreground rounded-full"
+            className="w-1.5 h-1.5 bg-primary/70 rounded-full"
             variants={dotVariants}
             transition={{
-              duration: 0.6,
+              duration: 0.55,
               repeat: Infinity,
               repeatType: 'reverse',
+              delay: i * 0.08,
             }}
           />
         ))}

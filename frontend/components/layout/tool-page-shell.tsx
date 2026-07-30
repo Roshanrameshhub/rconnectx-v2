@@ -19,18 +19,18 @@ export function ToolPageShell({ title, description, children, className }: ToolP
 
   return (
     <div className={cn('min-h-screen bg-background', className)}>
-      <header className="sticky top-0 z-30 border-b border-border/50 bg-background/80 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3 sm:px-6">
+      <header className="sticky top-0 z-30 px-4 pt-3 pb-2">
+        <div className="mx-auto flex max-w-7xl items-center gap-3 rounded-[20px] border border-border bg-card/90 px-4 py-3 shadow-nav backdrop-blur-xl sm:px-5">
           <BackButton />
           <Link href="/dashboard" className="flex items-center gap-2 shrink-0">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary glow-primary">
+            <div className="flex h-8 w-8 items-center justify-center rounded-[12px] bg-primary shadow-sm">
               <Sparkles className="h-4 w-4 text-primary-foreground" />
             </div>
           </Link>
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-sm font-semibold text-foreground">{title}</h1>
+            <h1 className="truncate text-base font-semibold tracking-tight text-foreground">{title}</h1>
             {description && (
-              <p className="truncate text-xs text-muted-foreground">{description}</p>
+              <p className="truncate text-xs text-muted-foreground mt-0.5">{description}</p>
             )}
           </div>
         </div>

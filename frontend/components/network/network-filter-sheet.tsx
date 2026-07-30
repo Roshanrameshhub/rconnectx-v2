@@ -56,9 +56,9 @@ export function NetworkFilterSheet({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="w-full sm:max-w-md overflow-y-auto">
+      <SheetContent side="right" className="w-full sm:max-w-md overflow-y-auto bg-card">
         <SheetHeader>
-          <SheetTitle>Filters</SheetTitle>
+          <SheetTitle className="tracking-tight">Network filters</SheetTitle>
         </SheetHeader>
 
         <div className="flex-1 space-y-6 px-4 pb-4">
@@ -69,14 +69,14 @@ export function NetworkFilterSheet({
                   placeholder="Search by name"
                   value={filters.name}
                   onChange={(e) => set({ name: e.target.value })}
-                  className="h-9 bg-secondary/30"
+                  className="h-10 rounded-[14px]"
                 />
               </Field>
               <Field label="Role">
                 <select
                   value={filters.role}
                   onChange={(e) => set({ role: e.target.value })}
-                  className="w-full h-9 bg-secondary/30 border border-border rounded-md px-2.5 text-sm"
+                  className="w-full h-10 bg-card border border-border rounded-[14px] px-3 text-sm"
                 >
                   <option value="all">All roles</option>
                   <option value="student">Student</option>

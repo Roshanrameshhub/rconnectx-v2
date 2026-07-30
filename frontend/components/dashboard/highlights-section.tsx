@@ -22,14 +22,17 @@ export function HighlightsSection({
 }: HighlightsSectionProps) {
   return (
     <section>
-      <h2 className="text-xl font-semibold text-foreground mb-4">Highlights</h2>
+      <div className="mb-4">
+        <h2 className="text-lg font-semibold tracking-tight text-foreground">Highlights</h2>
+        <p className="text-sm text-muted-foreground mt-0.5">Pinned, official, and platform announcements</p>
+      </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <button
           type="button"
           onClick={onOpenPinned}
           className={cn(
-            'glass-card p-5 text-left transition-all hover:border-amber-500/40 hover:shadow-md',
-            'border border-amber-500/20 bg-background/90 group',
+            'rounded-[20px] p-5 text-left transition-all hover:border-amber-500/40 hover:shadow-md shadow-card',
+            'border border-amber-500/20 bg-card group',
           )}
         >
           <div className="flex items-center justify-between gap-3">
@@ -52,8 +55,8 @@ export function HighlightsSection({
           type="button"
           onClick={onOpenOfficial}
           className={cn(
-            'glass-card p-5 text-left transition-all hover:border-amber-400/40 hover:shadow-md',
-            'border border-amber-400/20 bg-background/90 group',
+            'rounded-[20px] p-5 text-left transition-all hover:border-amber-400/40 hover:shadow-md shadow-card',
+            'border border-amber-400/20 bg-card group',
           )}
         >
           <div className="flex items-center justify-between gap-3">
@@ -76,8 +79,8 @@ export function HighlightsSection({
           type="button"
           onClick={onOpenAnnouncements}
           className={cn(
-            'glass-card p-5 text-left transition-all hover:border-primary/40 hover:shadow-md',
-            'border border-primary/20 bg-background/90 group',
+            'rounded-[20px] p-5 text-left transition-all hover:border-primary/40 hover:shadow-md shadow-card',
+            'border border-primary/20 bg-card group',
           )}
         >
           <div className="flex items-center justify-between gap-3">

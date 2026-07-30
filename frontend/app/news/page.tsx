@@ -275,63 +275,57 @@ export default function NewsPage() {
 
   return (
     <AppShell>
-      <div className="flex-1 relative min-h-screen">
+      <div className="flex-1 relative min-h-screen max-w-7xl mx-auto">
         {/* Hero Section */}
-        <section className="relative overflow-hidden border-b border-border">
-          {/* Animated Background */}
-          <div className="absolute inset-0 mesh-gradient opacity-50" />
-          <div className="absolute inset-0">
-            <div className="absolute top-20 left-1/4 w-96 h-96 bg-primary/10 rounded-full blur-3xl animate-pulse-slow" />
-            <div className="absolute bottom-10 right-1/4 w-80 h-80 bg-accent/10 rounded-full blur-3xl animate-pulse-slow" />
-          </div>
-
-          {/* Live Pulse Indicator */}
-          <div className="absolute top-6 right-6 flex items-center gap-2">
-            <span className="relative flex h-3 w-3">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-accent opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-3 w-3 bg-accent"></span>
+        <section className="relative overflow-hidden rounded-[24px] border border-border bg-card shadow-card mx-4 sm:mx-6 mt-2">
+          <div className="absolute inset-0 mesh-gradient opacity-80" />
+          <div className="absolute top-5 right-5 flex items-center gap-2 z-10">
+            <span className="relative flex h-2.5 w-2.5">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-sky-500 opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-sky-500"></span>
             </span>
-            <span className="text-sm text-accent font-medium">Live Updates</span>
+            <span className="text-xs text-sky-700 font-medium bg-sky-50 border border-sky-100 px-2.5 py-1 rounded-full">
+              Live updates
+            </span>
           </div>
 
-          <div className="relative z-10 px-6 py-16">
-            <div className="max-w-4xl mx-auto text-center">
+          <div className="relative z-10 px-6 py-12 sm:py-14">
+            <div className="max-w-3xl mx-auto text-center">
               <motion.div
-                initial={{ opacity: 0, y: 20 }}
+                initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.6 }}
+                transition={{ duration: 0.45 }}
               >
-                <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 border border-primary/20 text-primary text-sm font-medium mb-6">
+                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-primary/10 border border-primary/15 text-primary text-sm font-medium mb-5">
                   <Zap className="w-4 h-4" />
-                  AI-Powered Tech Intelligence
+                  Tech Intelligence
                 </div>
-                <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold mb-6">
-                  <span className="text-foreground">Discover the </span>
-                  <span className="text-gradient">Future of Tech</span>
-                  <span className="text-foreground"> in Real Time</span>
+                <h1 className="text-3xl sm:text-4xl lg:text-5xl font-semibold tracking-tight mb-4">
+                  Discover the <span className="text-gradient">future of tech</span>
                 </h1>
-                <p className="text-lg md:text-xl text-muted-foreground max-w-2xl mx-auto mb-8">
-                  Your futuristic AI-powered tech intelligence center. Stay ahead with curated news
-                  from the startup ecosystem, developer community, and emerging technologies.
+                <p className="text-base sm:text-lg text-muted-foreground max-w-2xl mx-auto mb-7 leading-relaxed">
+                  Curated startup, AI, funding, and developer news — search instantly and stay ahead.
                 </p>
 
-                <div className="flex justify-center gap-3 mb-6">
-                  <Link href="/news/search">
-                    <Button variant="outline" size="sm">Search News</Button>
-                  </Link>
-                  <Link href="/news/bookmarks">
-                    <Button variant="outline" size="sm">Bookmarks</Button>
-                  </Link>
+                <div className="flex justify-center gap-2 mb-5">
+                  <Button variant="outline" size="sm" className="rounded-[12px]" asChild>
+                    <Link href="/news/search">Search News</Link>
+                  </Button>
+                  <Button variant="outline" size="sm" className="rounded-[12px]" asChild>
+                    <Link href="/news/bookmarks">Bookmarks</Link>
+                  </Button>
+                  <Button variant="ghost" size="sm" className="rounded-[12px]" asChild>
+                    <Link href="/feed">Back to Feed hub</Link>
+                  </Button>
                 </div>
 
-                {/* Search Bar */}
                 <div className="relative max-w-xl mx-auto">
                   <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
                   <Input
                     placeholder="Search articles, topics, or technologies..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="pl-12 pr-4 py-6 text-lg bg-card/80 border-border/50 backdrop-blur-xl rounded-2xl"
+                    className="pl-12 pr-12 h-12 text-base rounded-[16px] shadow-xs"
                   />
                   <Button
                     variant="ghost"
@@ -348,17 +342,17 @@ export default function NewsPage() {
         </section>
 
         {/* Category Navigation */}
-        <section className="sticky top-0 z-30 bg-background/95 backdrop-blur-xl border-b border-border">
-          <div className="px-6 py-4">
-            <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-hide">
+        <section className="sticky top-0 z-30 px-4 sm:px-6 pt-4">
+          <div className="rounded-[16px] border border-border bg-card/90 backdrop-blur-xl shadow-nav p-2">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-hide">
               {categories.map((cat) => (
                 <motion.button
                   key={cat.id}
                   onClick={() => setActiveCategory(cat.id)}
-                  className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap transition-all ${
+                  className={`flex items-center gap-2 px-3.5 py-2 rounded-full text-sm font-medium whitespace-nowrap transition-all border ${
                     activeCategory === cat.id
-                      ? `bg-gradient-to-r ${cat.color} text-white shadow-lg`
-                      : 'bg-secondary/50 text-muted-foreground hover:bg-secondary hover:text-foreground'
+                      ? 'bg-primary/10 text-primary border-primary/20 shadow-sm'
+                      : 'bg-transparent text-muted-foreground border-transparent hover:bg-muted hover:text-foreground'
                   }`}
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.98 }}
@@ -379,7 +373,7 @@ export default function NewsPage() {
               {/* Featured Article */}
               {filteredArticles.length > 0 && (
                 <motion.article
-                  className="glass-card overflow-hidden group cursor-pointer"
+                  className="rounded-[20px] border border-border bg-card shadow-card overflow-hidden group cursor-pointer"
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.5 }}
@@ -466,7 +460,7 @@ export default function NewsPage() {
                   {filteredArticles.slice(1).map((article, index) => (
                     <motion.article
                       key={article.id}
-                      className="glass-card p-5 group cursor-pointer"
+                      className="rounded-[20px] border border-border bg-card shadow-card p-5 group cursor-pointer"
                       initial={{ opacity: 0, y: 20 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, scale: 0.95 }}
@@ -547,7 +541,7 @@ export default function NewsPage() {
               </div>
 
               {filteredArticles.length === 0 && (
-                <div className="glass-card p-12 text-center">
+                <div className="rounded-[20px] border border-border bg-card shadow-card p-12 text-center">
                   <Newspaper className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
                   <h3 className="text-lg font-semibold text-foreground mb-2">No articles found</h3>
                   <p className="text-muted-foreground">Try adjusting your search or category filters.</p>
@@ -559,7 +553,7 @@ export default function NewsPage() {
             <div className="space-y-6">
               {/* Trending Topics */}
               <motion.div
-                className="glass-card p-5"
+                className="rounded-[20px] border border-border bg-card shadow-card p-5"
                 initial={{ opacity: 0, x: 20 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ duration: 0.5 }}
@@ -596,7 +590,7 @@ export default function NewsPage() {
 
               {/* AI Recommendations */}
               <motion.div
-                className="glass-card p-5 relative overflow-hidden"
+                className="rounded-[20px] border border-border bg-card shadow-card p-5 relative overflow-hidden"
                 initial={{ opacity: 0, x: 20 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ duration: 0.5, delay: 0.1 }}

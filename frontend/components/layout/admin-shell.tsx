@@ -23,6 +23,7 @@ import { BackButton } from '@/components/navigation/back-button'
 import { shouldShowBackButton } from '@/lib/auth/routes'
 import { useAuthStore } from '@/lib/store'
 import { useLogout } from '@/lib/hooks/use-logout'
+import { cn } from '@/lib/utils'
 
 const ADMIN_NAV = [
   { href: '/admin', label: 'Overview', icon: LayoutDashboard },
@@ -53,12 +54,12 @@ export function AdminShell({
   const logout = useLogout()
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex">
-      <aside className="w-64 border-r border-slate-800 bg-slate-900/80 flex flex-col shrink-0">
-        <div className="p-5 border-b border-slate-800">
-          <p className="text-xs uppercase tracking-[0.2em] text-slate-400">RConnectX</p>
-          <h1 className="text-lg font-semibold text-white mt-1">Admin Console</h1>
-          <p className="text-xs text-slate-500 mt-1 truncate">{user?.email}</p>
+    <div className="min-h-screen bg-background text-foreground flex">
+      <aside className="w-64 border-r border-sidebar-border bg-sidebar flex flex-col shrink-0">
+        <div className="p-5 border-b border-sidebar-border">
+          <p className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground font-medium">RConnectX</p>
+          <h1 className="text-lg font-semibold tracking-tight text-foreground mt-1">Admin Console</h1>
+          <p className="text-xs text-muted-foreground mt-1 truncate">{user?.email}</p>
         </div>
         <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
           {ADMIN_NAV.map((item) => {
@@ -68,11 +69,12 @@ export function AdminShell({
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-colors ${
+                className={cn(
+                  'flex items-center gap-3 px-3 py-2.5 rounded-[14px] text-sm font-medium transition-all duration-200',
                   active
-                    ? 'bg-slate-800 text-white'
-                    : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
-                }`}
+                    ? 'bg-primary/10 text-primary'
+                    : 'text-muted-foreground hover:text-foreground hover:bg-sidebar-accent',
+                )}
               >
                 <Icon className="w-4 h-4 shrink-0" />
                 {item.label}
@@ -80,11 +82,11 @@ export function AdminShell({
             )
           })}
         </nav>
-        <div className="p-3 border-t border-slate-800 space-y-2">
+        <div className="p-3 border-t border-sidebar-border space-y-2">
           <Button
             variant="outline"
             size="sm"
-            className="w-full border-slate-700 text-slate-300"
+            className="w-full"
             onClick={() => router.push('/dashboard')}
           >
             User App
@@ -92,7 +94,7 @@ export function AdminShell({
           <Button
             variant="ghost"
             size="sm"
-            className="w-full text-slate-400 hover:text-white"
+            className="w-full text-muted-foreground"
             onClick={() => void logout()}
           >
             <LogOut className="w-4 h-4 mr-2" />
@@ -101,14 +103,16 @@ export function AdminShell({
         </div>
       </aside>
       <main className="flex-1 min-w-0">
-        <header className="h-14 border-b border-slate-800 bg-slate-900/50 flex items-center gap-3 px-6">
-          {shouldShowBackButton(pathname) && (
-            <BackButton
-              className="text-slate-400 hover:text-white hover:bg-slate-800/50"
-              fallbackHref="/admin"
-            />
-          )}
-          <h2 className="text-lg font-semibold text-white truncate">{title}</h2>
+        <header className="sticky top-0 z-30 px-4 pt-3 pb-2">
+          <div className="h-14 border border-border bg-card/90 backdrop-blur-xl shadow-nav rounded-[20px] flex items-center gap-3 px-4">
+            {shouldShowBackButton(pathname) && (
+              <BackButton
+                className="text-muted-foreground hover:text-foreground hover:bg-muted"
+                fallbackHref="/admin"
+              />
+            )}
+            <h2 className="text-lg font-semibold tracking-tight text-foreground truncate">{title}</h2>
+          </div>
         </header>
         <div className="p-6">{children}</div>
       </main>
@@ -124,9 +128,9 @@ export function AdminMetricCard({
   value: number | string
 }) {
   return (
-    <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-4">
-      <p className="text-xs uppercase tracking-wide text-slate-500">{label}</p>
-      <p className="text-2xl font-semibold text-white mt-2">{value}</p>
+    <div className="rounded-[20px] border border-border bg-card shadow-card p-5 transition-shadow hover:shadow-md">
+      <p className="text-xs uppercase tracking-wide text-muted-foreground font-medium">{label}</p>
+      <p className="text-2xl font-semibold tracking-tight text-foreground mt-2">{value}</p>
     </div>
   )
 }

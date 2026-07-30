@@ -232,49 +232,55 @@ function GitHubPageContent() {
   }
 
   return (
-    <AppShell title="GitHub Hub">
-      <div className="max-w-7xl mx-auto space-y-8 pb-16">
-        <section className="relative overflow-hidden rounded-2xl border border-border/50 p-8 md:p-12 mesh-gradient">
-          <div className="absolute top-6 right-6 flex items-center gap-2">
+    <AppShell>
+      <div className="max-w-7xl mx-auto space-y-6 pb-16">
+        <section className="relative overflow-hidden rounded-[24px] border border-border bg-card shadow-card p-8 md:p-10">
+          <div className="absolute inset-0 mesh-gradient opacity-80 pointer-events-none" />
+          <div className="absolute top-5 right-5 flex items-center gap-2 z-10">
             {isConnected ? (
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5">
                 <span className="relative flex h-2.5 w-2.5">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-500 opacity-75" />
-                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-green-500" />
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
                 </span>
-                <span className="text-xs text-green-500 font-semibold uppercase tracking-wider">Connected</span>
+                <span className="text-xs text-emerald-700 font-semibold">Connected</span>
                 <Button variant="ghost" size="sm" className="text-destructive h-7 text-xs px-2" onClick={handleDisconnect}>
                   Disconnect
                 </Button>
               </div>
             ) : (
-              <div className="flex items-center gap-1.5 bg-secondary/80 px-2.5 py-1 rounded-full border border-border/50">
+              <div className="flex items-center gap-1.5 bg-muted px-2.5 py-1 rounded-full border border-border">
                 <span className="w-2 h-2 rounded-full bg-muted-foreground" />
-                <span className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">Not Connected</span>
+                <span className="text-xs text-muted-foreground font-semibold">Not connected</span>
               </div>
             )}
           </div>
 
           <div className="relative z-10 max-w-2xl space-y-4">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-green-500/10 border border-green-500/20 text-xs font-semibold text-green-500 uppercase tracking-wider">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-100 text-xs font-semibold text-emerald-700">
               <GitBranch className="w-3.5 h-3.5" /> GitHub Collaboration
             </span>
-            <h1 className="text-4xl md:text-5xl font-bold tracking-tight text-foreground">
-              Connect GitHub &amp; Get <span className="bg-clip-text text-transparent bg-gradient-to-r from-green-400 to-cyan-500">Help</span>
+            <h1 className="text-3xl md:text-4xl font-semibold tracking-tight text-foreground">
+              Connect GitHub &amp; get <span className="text-gradient">help</span>
             </h1>
-            <p className="text-muted-foreground text-lg">
-              Link your GitHub account, pick a repository, post a Help Me Fix issue, and let developers in the RConnectX marketplace volunteer to help.
+            <p className="text-muted-foreground text-base leading-relaxed">
+              Link your account, post a Help Me Fix issue, and let developers in the marketplace volunteer to help.
             </p>
-            {!isConnected && (
-              <Button size="lg" onClick={handleConnect} className="bg-[#24292e] hover:bg-[#2f363d] text-white px-6 py-5 rounded-xl">
-                Connect GitHub Account
+            <div className="flex flex-wrap gap-2">
+              {!isConnected && (
+                <Button size="lg" onClick={handleConnect} className="rounded-[14px] bg-slate-900 hover:bg-slate-800 text-white">
+                  Connect GitHub Account
+                </Button>
+              )}
+              <Button variant="outline" size="lg" className="rounded-[14px]" asChild>
+                <Link href="/feed">Open in Feed hub</Link>
               </Button>
-            )}
+            </div>
           </div>
         </section>
 
         {error && (
-          <div className="glass-card p-4 flex items-center gap-3 text-destructive border-destructive/30">
+          <div className="rounded-[16px] border border-rose-200 bg-rose-50 p-4 flex items-center gap-3 text-rose-700">
             <AlertCircle className="w-5 h-5 shrink-0" />
             <p className="text-sm">{error}</p>
             <Button variant="outline" size="sm" className="ml-auto" onClick={loadGitHub}>
@@ -284,7 +290,7 @@ function GitHubPageContent() {
         )}
 
         {loading && (
-          <div className="glass-card p-12 flex items-center justify-center gap-3 text-muted-foreground">
+          <div className="rounded-[20px] border border-border bg-card p-12 shadow-card flex items-center justify-center gap-3 text-muted-foreground">
             <Loader2 className="w-6 h-6 animate-spin text-primary" />
             <span className="text-sm">Loading GitHub data...</span>
           </div>
@@ -292,7 +298,7 @@ function GitHubPageContent() {
 
         {!loading && isConnected && (
           <>
-            <div className="bg-secondary/40 p-1.5 rounded-xl border border-border/50 flex flex-wrap gap-1.5">
+            <div className="bg-card p-1.5 rounded-[16px] border border-border shadow-xs flex flex-wrap gap-1.5">
               {[
                 { id: 'account' as const, label: 'My Account', icon: User },
                 { id: 'help-me-fix' as const, label: 'Help Me Fix', icon: Wrench },
@@ -301,10 +307,10 @@ function GitHubPageContent() {
                 <button
                   key={t.id}
                   onClick={() => setActiveTab(t.id)}
-                  className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold uppercase tracking-wider transition-all ${
+                  className={`flex items-center gap-2 px-4 py-2.5 rounded-[12px] text-sm font-semibold transition-all ${
                     activeTab === t.id
-                      ? 'bg-primary text-primary-foreground glow-primary'
-                      : 'text-muted-foreground hover:text-foreground hover:bg-secondary/50'
+                      ? 'bg-primary/10 text-primary'
+                      : 'text-muted-foreground hover:text-foreground hover:bg-muted'
                   }`}
                 >
                   <t.icon className="w-4 h-4" />
@@ -316,7 +322,7 @@ function GitHubPageContent() {
             {activeTab === 'account' && (
               <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
                 <div className="lg:col-span-1">
-                  <div className="glass-card p-6 text-center">
+                  <div className="rounded-[20px] border border-border bg-card shadow-card p-6 text-center">
                     <Avatar className="w-20 h-20 mx-auto mb-4 border-4 border-green-500/20">
                       <AvatarImage src={user.avatarUrl} />
                       <AvatarFallback className="bg-green-500/20 text-green-500 text-2xl font-bold">
@@ -369,7 +375,7 @@ function GitHubPageContent() {
                   </div>
 
                   {repos.length === 0 ? (
-                    <div className="glass-card p-8 text-center text-muted-foreground text-sm">
+                    <div className="rounded-[20px] border border-border bg-card shadow-card p-8 text-center text-muted-foreground text-sm">
                       No repositories found on your GitHub account.
                     </div>
                   ) : (
@@ -379,7 +385,7 @@ function GitHubPageContent() {
                           key={repo.id}
                           type="button"
                           onClick={() => setSelectedRepo(repo)}
-                          className={`glass-card p-5 text-left hover:border-primary/40 transition-all border ${
+                          className={`rounded-[20px] border border-border bg-card shadow-card p-5 text-left hover:border-primary/40 transition-all border ${
                             selectedRepo?.id === repo.id ? 'border-primary/50 bg-primary/5' : 'border-border/50'
                           }`}
                         >
@@ -403,7 +409,7 @@ function GitHubPageContent() {
                   )}
 
                   {selectedRepo && (
-                    <div className="glass-card p-4 flex items-center justify-between gap-3">
+                    <div className="rounded-[20px] border border-border bg-card shadow-card p-4 flex items-center justify-between gap-3">
                       <p className="text-sm text-muted-foreground">
                         Selected: <span className="text-foreground font-semibold">{selectedRepo.fullName}</span>
                       </p>
@@ -417,7 +423,7 @@ function GitHubPageContent() {
             )}
 
             {activeTab === 'help-me-fix' && (
-              <div className="glass-card p-6 md:p-8 max-w-3xl mx-auto space-y-6">
+              <div className="rounded-[20px] border border-border bg-card shadow-card p-6 md:p-8 max-w-3xl mx-auto space-y-6">
                 <div>
                   <h3 className="font-bold text-lg text-foreground">Create a Help Me Fix Issue</h3>
                   <p className="text-sm text-muted-foreground mt-1">
@@ -537,12 +543,12 @@ function GitHubPageContent() {
                 </div>
 
                 {marketplaceLoading ? (
-                  <div className="glass-card p-12 flex items-center justify-center gap-3 text-muted-foreground">
+                  <div className="rounded-[20px] border border-border bg-card shadow-card p-12 flex items-center justify-center gap-3 text-muted-foreground">
                     <Loader2 className="w-5 h-5 animate-spin" />
                     <span className="text-sm">Loading marketplace...</span>
                   </div>
                 ) : marketplace.length === 0 ? (
-                  <div className="glass-card p-12 text-center">
+                  <div className="rounded-[20px] border border-border bg-card shadow-card p-12 text-center">
                     <GitBranch className="w-10 h-10 text-muted-foreground mx-auto mb-4" />
                     <h3 className="font-bold text-foreground mb-2">No open issues yet</h3>
                     <p className="text-sm text-muted-foreground mb-4">Be the first to post a Help Me Fix request.</p>
@@ -556,7 +562,7 @@ function GitHubPageContent() {
                       const isOwn = item.userId === authUser?.id
                       const isClaimed = item.status === 'claimed'
                       return (
-                        <div key={item.id} className="glass-card p-5 md:p-6 hover:border-cyan-500/30 transition-all">
+                        <div key={item.id} className="rounded-[20px] border border-border bg-card shadow-card p-5 md:p-6 hover:border-cyan-500/30 transition-all">
                           <div className="flex items-start gap-4">
                             <Avatar className="w-11 h-11 shrink-0">
                               <AvatarImage src={item.avatarUrl} />
@@ -626,7 +632,7 @@ function GitHubPageContent() {
         )}
 
         {!loading && !isConnected && !error && (
-          <div className="glass-card p-12 text-center text-muted-foreground">
+          <div className="rounded-[20px] border border-border bg-card shadow-card p-12 text-center text-muted-foreground">
             <Code className="w-10 h-10 mx-auto mb-4 opacity-50" />
             <p className="text-sm">Connect your GitHub account to view profile data, repositories, and post Help Me Fix issues.</p>
           </div>

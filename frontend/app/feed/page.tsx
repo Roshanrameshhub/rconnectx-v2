@@ -100,6 +100,9 @@ import { PollPost } from '@/components/feed/poll-post'
 import { FeedFilterSheet, type FeedPostTypeFilter } from '@/components/feed/feed-filter-sheet'
 import { CreatePostModal } from '@/components/feed/create-post-modal'
 import { EditPostModal } from '@/components/feed/edit-post-modal'
+import { FeedHubTabs } from '@/components/feed/feed-hub-tabs'
+import { FeedComposerCard } from '@/components/feed/feed-composer-card'
+import type { FeedCreatePostType } from '@/lib/feed/post-create'
 import { ActionMenu } from '@/components/moderation/action-menu'
 import { getPostLink } from '@/lib/content-links'
 import { LinkifiedText } from '@/components/content/linkified-text'
@@ -151,7 +154,7 @@ interface ChatMessage {
 
 function EmptyGHState({ icon: Icon, title, description }: { icon: React.ElementType; title: string; description: string }) {
   return (
-    <div className="flex flex-col items-center justify-center p-8 text-center glass-card border-border/40">
+    <div className="flex flex-col items-center justify-center p-8 text-center rounded-[20px] border border-border bg-card shadow-card border-border/40">
       <div className="w-12 h-12 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary mb-4">
         <Icon className="w-6 h-6" />
       </div>
@@ -308,6 +311,7 @@ export default function FeedPage() {
   const [postTypeFilter, setPostTypeFilter] = useState<FeedPostTypeFilter>('all')
   const [feedFiltersOpen, setFeedFiltersOpen] = useState(false)
   const [createPostOpen, setCreatePostOpen] = useState(false)
+  const [createPostType, setCreatePostType] = useState<FeedCreatePostType>('text')
   const [feedPage, setFeedPage] = useState(1)
   const [hasMoreFeed, setHasMoreFeed] = useState(false)
   const [loadingMoreFeed, setLoadingMoreFeed] = useState(false)
@@ -866,36 +870,39 @@ export default function FeedPage() {
   // ─────────────────────────────────────────────────────────────────
   // RENDER
   // ─────────────────────────────────────────────────────────────────
-  return (
-    <AppShell title="Feed">
-      <div className="w-full max-w-6xl mx-auto px-4 space-y-6">
+  const openComposer = (type: FeedCreatePostType = 'text') => {
+    setCreatePostType(type)
+    setCreatePostOpen(true)
+  }
 
-        {/* ── Main Tab Navigation ─────────────────────────────────── */}
-        <motion.div
-          className="flex items-center gap-1 p-1.5 bg-secondary/40 rounded-2xl border border-border/50 w-fit"
-          initial={{ opacity: 0, y: -10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4 }}
-        >
-          {([
-            { id: 'feed',   label: 'Feed',   icon: Users },
-            { id: 'news',   label: 'News',   icon: Newspaper },
-            { id: 'github', label: 'GitHub', icon: Github },
-          ] as { id: MainTab; label: string; icon: React.ElementType }[]).map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => setMainTab(tab.id)}
-              className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${
-                mainTab === tab.id
-                  ? 'bg-primary text-primary-foreground shadow-lg glow-primary'
-                  : 'text-muted-foreground hover:text-foreground hover:bg-secondary/60'
-              }`}
-            >
-              <tab.icon className="w-4 h-4" />
-              {tab.label}
-            </button>
-          ))}
-        </motion.div>
+  return (
+    <AppShell>
+      <div className="w-full max-w-6xl mx-auto space-y-6">
+
+        {/* Hub hero */}
+        <div className="rounded-[24px] border border-border bg-card shadow-card overflow-hidden relative">
+          <div className="absolute inset-0 mesh-gradient opacity-80 pointer-events-none" />
+          <div className="relative p-5 sm:p-7 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+              <div>
+                <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted-foreground">Intelligence hub</p>
+                <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight mt-1">
+                  Feed, News &amp; GitHub
+                </h1>
+                <p className="text-sm text-muted-foreground mt-1 max-w-xl">
+                  Share updates, track tech signals, and collaborate on open issues — three workspaces, one place.
+                </p>
+              </div>
+              {mainTab === 'feed' && (
+                <Button className="rounded-[14px] shrink-0" onClick={() => openComposer('text')}>
+                  <Plus className="w-4 h-4" />
+                  Create post
+                </Button>
+              )}
+            </div>
+            <FeedHubTabs value={mainTab} onChange={setMainTab} />
+          </div>
+        </div>
 
         {/* ══════════════════════════════════════════════════════════ */}
         {/* TAB 1: FEED                                               */}
@@ -909,9 +916,17 @@ export default function FeedPage() {
               exit={{ opacity: 0, y: -16 }}
               transition={{ duration: 0.35 }}
             >
-              <div className="w-full max-w-3xl mx-auto space-y-2">
-                  {/* Feed scope tabs + actions */}
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-border/40 pb-2">
+              <div className="w-full max-w-3xl mx-auto space-y-4">
+                  <FeedComposerCard
+                    userName={user?.name}
+                    userAvatar={user?.avatar}
+                    onCompose={() => openComposer('text')}
+                    onComposeImage={() => openComposer('image')}
+                    onComposePoll={() => openComposer('poll')}
+                  />
+
+                  {/* Feed scope tabs + filters */}
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-[16px] border border-border bg-card/80 p-2 shadow-xs">
                     <div className="flex items-center gap-1 overflow-x-auto">
                       {([
                         { id: 'all' as FeedScope, label: 'All Posts' },
@@ -922,53 +937,44 @@ export default function FeedPage() {
                           key={tab.id}
                           type="button"
                           onClick={() => setFeedScope(tab.id)}
-                          className={`px-3 py-1.5 text-sm font-medium rounded-md whitespace-nowrap transition-colors ${
+                          className={`px-3.5 py-2 text-sm font-medium rounded-[12px] whitespace-nowrap transition-all ${
                             feedScope === tab.id
-                              ? 'bg-primary text-primary-foreground'
-                              : 'text-muted-foreground hover:text-foreground hover:bg-secondary/50'
+                              ? 'bg-primary/10 text-primary shadow-sm'
+                              : 'text-muted-foreground hover:text-foreground hover:bg-muted'
                           }`}
                         >
                           {tab.label}
                         </button>
                       ))}
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <Button
-                        size="sm"
-                        className="h-8 gap-1.5 glow-primary"
-                        onClick={() => setCreatePostOpen(true)}
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        Create Post
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="gap-1.5 h-8"
-                        onClick={() => setFeedFiltersOpen(true)}
-                      >
-                        <Filter className="w-3.5 h-3.5" />
-                        Filter
-                        {postTypeFilter !== 'all' && (
-                          <span className="text-[10px] bg-primary text-primary-foreground rounded-full px-1.5">
-                            1
-                          </span>
-                        )}
-                      </Button>
-                    </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="gap-1.5 h-9 rounded-[12px] shrink-0"
+                      onClick={() => setFeedFiltersOpen(true)}
+                    >
+                      <Filter className="w-3.5 h-3.5" />
+                      Filter
+                      {postTypeFilter !== 'all' && (
+                        <span className="text-[10px] bg-primary text-primary-foreground rounded-full px-1.5">
+                          1
+                        </span>
+                      )}
+                    </Button>
                   </div>
 
                   {/* Posts */}
-                  <div className="space-y-2">
+                  <div className="space-y-3">
                     {feedLoading && feedPosts.length === 0 && (
-                      <div className="glass-card p-6 flex items-center justify-center gap-3 text-muted-foreground">
+                      <div className="rounded-[20px] border border-border bg-card p-6 shadow-card flex items-center justify-center gap-3 text-muted-foreground">
                         <Loader2 className="w-5 h-5 animate-spin text-primary" />
                         <span className="text-sm">Loading posts...</span>
                       </div>
                     )}
                     {!feedLoading && feedPosts.length === 0 && (
-                      <div className="glass-card p-8 text-center">
+                      <div className="rounded-[20px] border border-border bg-card p-10 text-center shadow-card">
                         <Users className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
+                        <p className="text-sm font-medium text-foreground mb-1">Nothing here yet</p>
                         <p className="text-sm text-muted-foreground">
                           {feedScope === 'my_posts'
                             ? "You haven't posted yet."
@@ -976,12 +982,16 @@ export default function FeedPage() {
                               ? 'No posts from your connections yet.'
                               : 'No posts to show yet.'}
                         </p>
+                        <Button className="mt-4" size="sm" onClick={() => openComposer('text')}>
+                          <Plus className="w-4 h-4" />
+                          Create your first post
+                        </Button>
                       </div>
                     )}
                     {feedPosts.map((post, index) => (
                       <motion.div
                         key={post.id}
-                        className="glass-card p-4 relative"
+                        className="rounded-[20px] border border-border bg-card p-5 relative shadow-card hover:shadow-md transition-shadow"
                         initial={{ opacity: 0, y: 12 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ duration: 0.3, delay: Math.min(index * 0.03, 0.3) }}
@@ -1136,6 +1146,7 @@ export default function FeedPage() {
                 open={createPostOpen}
                 onOpenChange={setCreatePostOpen}
                 onPosted={() => void refetchFeed()}
+                initialType={createPostType}
               />
 
               <EditPostModal
@@ -1196,16 +1207,16 @@ export default function FeedPage() {
               className="space-y-6"
             >
               {/* News Header */}
-              <div className="glass-card p-6 relative overflow-hidden">
-                <div className="absolute inset-0 mesh-gradient opacity-40" />
+              <div className="rounded-[24px] border border-border bg-card shadow-card relative overflow-hidden">
+                <div className="absolute inset-0 mesh-gradient opacity-70" />
                 <div className="absolute top-4 right-4 flex items-center gap-2 z-10">
                   <span className="relative flex h-2.5 w-2.5">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-accent opacity-75"></span>
-                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-accent"></span>
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-sky-500 opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-sky-500"></span>
                   </span>
-                  <span className="text-xs text-accent font-medium">Live Updates</span>
+                  <span className="text-xs text-sky-700 font-medium bg-sky-50 border border-sky-100 px-2 py-0.5 rounded-full">Live updates</span>
                 </div>
-                <div className="relative z-10 flex flex-col sm:flex-row items-start sm:items-center gap-4">
+                <div className="relative z-10 flex flex-col sm:flex-row items-start sm:items-center gap-4 p-6">
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-2">
                       <Zap className="w-5 h-5 text-primary" />
@@ -1239,10 +1250,10 @@ export default function FeedPage() {
                   <button
                     key={cat.id}
                     onClick={() => setActiveCategory(cat.id)}
-                    className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
+                    className={`flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-all border ${
                       activeCategory === cat.id
-                        ? `bg-gradient-to-r ${cat.color} text-white shadow-lg`
-                        : 'bg-secondary/50 text-muted-foreground hover:bg-secondary hover:text-foreground'
+                        ? 'bg-primary/10 text-primary border-primary/20 shadow-sm'
+                        : 'bg-card text-muted-foreground border-border hover:bg-muted hover:text-foreground'
                     }`}
                   >
                     <cat.icon className="w-3.5 h-3.5" />
@@ -1255,12 +1266,12 @@ export default function FeedPage() {
               <div className="w-full min-w-0 max-w-7xl mx-auto space-y-6">
                 {isNewsLoading ? (
                   <div className="space-y-4">
-                    <div className="glass-card h-[280px] rounded-xl flex items-center justify-center">
+                    <div className="rounded-[20px] border border-border bg-card shadow-card h-[280px] rounded-xl flex items-center justify-center">
                       <Loader2 className="w-8 h-8 text-primary animate-spin" />
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                       {[1, 2, 3, 4, 5, 6].map((i) => (
-                        <div key={i} className="glass-card h-48 rounded-xl bg-muted/20 animate-pulse" />
+                        <div key={i} className="rounded-[20px] border border-border bg-card shadow-card h-48 rounded-xl bg-muted/20 animate-pulse" />
                       ))}
                     </div>
                   </div>
@@ -1268,7 +1279,7 @@ export default function FeedPage() {
                   <>
                     {/* Featured Article */}
                     <motion.article
-                      className="glass-card overflow-hidden group cursor-pointer"
+                      className="rounded-[20px] border border-border bg-card shadow-card overflow-hidden group cursor-pointer"
                       initial={{ opacity: 0, y: 20 }}
                       animate={{ opacity: 1, y: 0 }}
                       whileHover={{ y: -4 }}
@@ -1331,7 +1342,7 @@ export default function FeedPage() {
                         {filteredArticles.slice(1).map((article, index) => (
                           <motion.article
                             key={article.id}
-                            className="glass-card p-5 group cursor-pointer flex flex-col h-full hover:shadow-xl hover:shadow-primary/5 transition-all duration-300"
+                            className="rounded-[20px] border border-border bg-card shadow-card p-5 group cursor-pointer flex flex-col h-full hover:shadow-xl hover:shadow-primary/5 transition-all duration-300"
                             initial={{ opacity: 0, y: 20 }}
                             animate={{ opacity: 1, y: 0 }}
                             exit={{ opacity: 0, scale: 0.95 }}
@@ -1392,7 +1403,7 @@ export default function FeedPage() {
                     </div>
                   </>
                 ) : (
-                  <div className="glass-card p-16 text-center max-w-2xl mx-auto mt-8">
+                  <div className="rounded-[20px] border border-border bg-card shadow-card p-16 text-center max-w-2xl mx-auto mt-8">
                     <div className="w-16 h-16 rounded-2xl bg-secondary/50 flex items-center justify-center mx-auto mb-5 border border-border/50">
                       <Newspaper className="w-8 h-8 text-muted-foreground" />
                     </div>
@@ -1535,17 +1546,17 @@ export default function FeedPage() {
             >
               {/* GitHub Sub-Navigation Bar */}
               <motion.div
-                className="flex items-center gap-2 p-1.5 bg-secondary/40 rounded-2xl border border-border/50 w-fit"
+                className="flex items-center gap-1.5 p-1.5 bg-card rounded-[16px] border border-border shadow-xs w-fit"
                 initial={{ opacity: 0, y: -8 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.3, delay: 0.1 }}
               >
                 <button
                   onClick={() => setActiveGitSubTab('help-me-fix')}
-                  className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${
+                  className={`flex items-center gap-2 px-5 py-2.5 rounded-[12px] text-sm font-semibold transition-all ${
                     activeGitSubTab === 'help-me-fix'
-                      ? 'bg-green-500 text-white shadow-lg shadow-green-500/20'
-                      : 'text-muted-foreground hover:text-foreground hover:bg-secondary/60'
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-100'
+                      : 'text-muted-foreground hover:text-foreground hover:bg-muted'
                   }`}
                 >
                   <GitPullRequest className="w-4 h-4" />
@@ -1553,10 +1564,10 @@ export default function FeedPage() {
                 </button>
                 <button
                   onClick={() => setActiveGitSubTab('explore-open-issues')}
-                  className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${
+                  className={`flex items-center gap-2 px-5 py-2.5 rounded-[12px] text-sm font-semibold transition-all ${
                     activeGitSubTab === 'explore-open-issues'
-                      ? 'bg-green-500 text-white shadow-lg shadow-green-500/20'
-                      : 'text-muted-foreground hover:text-foreground hover:bg-secondary/60'
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-100'
+                      : 'text-muted-foreground hover:text-foreground hover:bg-muted'
                   }`}
                 >
                   <GitBranch className="w-4 h-4" />
@@ -1576,7 +1587,7 @@ export default function FeedPage() {
                     className="space-y-6"
                   >
                     {/* Connection Banner */}
-                    <div className="glass-card relative overflow-hidden p-8 md:p-10">
+                    <div className="rounded-[20px] border border-border bg-card shadow-card relative overflow-hidden p-8 md:p-10">
                       <div className="absolute inset-0 mesh-gradient opacity-40" />
                       <div className="absolute top-4 right-4 z-10">
                         {isConnected ? (
@@ -1621,7 +1632,7 @@ export default function FeedPage() {
                     {/* Collaboration Form — only if connected */}
                     {isConnected && (
                       <motion.div
-                        className="glass-card p-6 md:p-8"
+                        className="rounded-[20px] border border-border bg-card shadow-card p-6 md:p-8"
                         initial={{ opacity: 0, y: 16 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ delay: 0.1 }}
@@ -1750,7 +1761,7 @@ export default function FeedPage() {
 
                     {/* GitHub Profile section (existing connected view) */}
                     {ghLoading && (
-                      <div className="glass-card p-12 flex items-center justify-center gap-3 text-muted-foreground">
+                      <div className="rounded-[20px] border border-border bg-card shadow-card p-12 flex items-center justify-center gap-3 text-muted-foreground">
                         <Loader2 className="w-6 h-6 animate-spin text-primary" />
                         <span className="text-sm">Loading GitHub data...</span>
                       </div>
@@ -1760,7 +1771,7 @@ export default function FeedPage() {
                       <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
                         {/* Left Column: Profile */}
                         <div className="space-y-5 lg:col-span-1">
-                          <motion.div className="glass-card p-5" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
+                          <motion.div className="rounded-[20px] border border-border bg-card shadow-card p-5" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
                             <div className="text-center">
                               <div className="relative inline-block mb-4">
                                 <Avatar className="w-20 h-20 border-4 border-green-500/20">
@@ -1787,7 +1798,7 @@ export default function FeedPage() {
                             </div>
                           </motion.div>
                           {languages.length > 0 && (
-                            <motion.div className="glass-card p-5" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
+                            <motion.div className="rounded-[20px] border border-border bg-card shadow-card p-5" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
                               <h3 className="font-semibold text-foreground text-sm flex items-center gap-2 mb-3">
                                 <BarChart3 className="w-4 h-4 text-primary" /> Stack Languages
                               </h3>
@@ -1837,7 +1848,7 @@ export default function FeedPage() {
 
                           {ghActiveTab === 'overview' && (
                             <div className="space-y-5">
-                              <motion.div className="glass-card p-6" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }}>
+                              <motion.div className="rounded-[20px] border border-border bg-card shadow-card p-6" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }}>
                                 <div className="flex items-center justify-between mb-4">
                                   <h3 className="font-semibold text-foreground text-sm flex items-center gap-2">
                                     <Activity className="w-4 h-4 text-green-500 animate-pulse" /> Contributions Graph
@@ -1881,7 +1892,7 @@ export default function FeedPage() {
                                   {repos.slice(0, 4).map((repo) => (
                                     <motion.div
                                       key={repo.id}
-                                      className="glass-card p-5 hover:border-primary/40 cursor-pointer transition-all flex flex-col justify-between"
+                                      className="rounded-[20px] border border-border bg-card shadow-card p-5 hover:border-primary/40 cursor-pointer transition-all flex flex-col justify-between"
                                       whileHover={{ y: -3 }}
                                       onClick={() => { setSelectedRepo(repo); setGhActiveTab('ai-assistant') }}
                                     >
@@ -1923,7 +1934,7 @@ export default function FeedPage() {
                                   <div
                                     key={repo.id}
                                     onClick={() => setSelectedRepo(repo)}
-                                    className={`glass-card p-5 flex flex-col justify-between hover:border-primary/40 cursor-pointer transition-all border ${
+                                    className={`rounded-[20px] border border-border bg-card shadow-card p-5 flex flex-col justify-between hover:border-primary/40 cursor-pointer transition-all border ${
                                       selectedRepo?.id === repo.id ? 'border-primary/50 bg-primary/5' : 'border-border/50'
                                     }`}
                                   >
@@ -1951,7 +1962,7 @@ export default function FeedPage() {
 
                           {ghActiveTab === 'ai-assistant' && (
                             <div className="space-y-4">
-                              <div className="glass-card p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                              <div className="rounded-[20px] border border-border bg-card shadow-card p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                                 <div className="flex items-center gap-3 min-w-0">
                                   <Brain className="w-6 h-6 text-primary shrink-0" />
                                   <div>
@@ -1973,7 +1984,7 @@ export default function FeedPage() {
                                 </div>
                               </div>
                               {selectedRepo ? (
-                                <div className="glass-card flex flex-col h-[520px] overflow-hidden">
+                                <div className="rounded-[20px] border border-border bg-card shadow-card flex flex-col h-[520px] overflow-hidden">
                                   <div className="px-5 py-3 border-b border-border bg-secondary/20 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                                     <div className="flex items-center gap-4">
                                       <span className="flex items-center gap-1"><Star className="w-3.5 h-3.5 text-yellow-500 fill-yellow-500" />Stars: {selectedRepo.stargazersCount}</span>
@@ -2057,7 +2068,7 @@ export default function FeedPage() {
                               ) : (
                                 <div className="space-y-2.5">
                                   {activities.map((activity) => (
-                                    <div key={activity.id} className="glass-card p-4 flex items-center justify-between gap-3 border-border/40">
+                                    <div key={activity.id} className="rounded-[20px] border border-border bg-card shadow-card p-4 flex items-center justify-between gap-3 border-border/40">
                                       <div className="flex items-center gap-3">
                                         <div className="w-8 h-8 rounded-lg bg-green-500/10 border border-green-500/20 flex items-center justify-center shrink-0 text-green-500">
                                           <GitCommit className="w-4 h-4" />
@@ -2091,7 +2102,7 @@ export default function FeedPage() {
                     className="space-y-6"
                   >
                     {/* Header */}
-                    <div className="glass-card relative overflow-hidden p-8 md:p-10">
+                    <div className="rounded-[20px] border border-border bg-card shadow-card relative overflow-hidden p-8 md:p-10">
                       <div className="absolute inset-0 mesh-gradient opacity-40" />
                       <div className="relative z-10 max-w-2xl space-y-3">
                         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/20 text-xs font-semibold text-cyan-400 uppercase tracking-wider">
@@ -2110,11 +2121,11 @@ export default function FeedPage() {
                     {marketplaceLoading ? (
                       <div className="space-y-4">
                         {[1, 2, 3].map((i) => (
-                          <div key={i} className="glass-card h-32 rounded-xl bg-muted/20 animate-pulse" />
+                          <div key={i} className="rounded-[20px] border border-border bg-card shadow-card h-32 rounded-xl bg-muted/20 animate-pulse" />
                         ))}
                       </div>
                     ) : marketplace.length === 0 ? (
-                      <div className="glass-card p-16 text-center">
+                      <div className="rounded-[20px] border border-border bg-card shadow-card p-16 text-center">
                         <div className="w-16 h-16 rounded-2xl bg-secondary/50 flex items-center justify-center mx-auto mb-5 border border-border/50">
                           <GitBranch className="w-8 h-8 text-muted-foreground" />
                         </div>
@@ -2155,7 +2166,7 @@ export default function FeedPage() {
                               return (
                                 <motion.div
                                   key={item.id}
-                                  className="glass-card p-5 md:p-6 hover:border-cyan-500/30 transition-all duration-300"
+                                  className="rounded-[20px] border border-border bg-card shadow-card p-5 md:p-6 hover:border-cyan-500/30 transition-all duration-300"
                                   initial={{ opacity: 0, y: 16 }}
                                   animate={{ opacity: 1, y: 0 }}
                                   exit={{ opacity: 0, scale: 0.97 }}

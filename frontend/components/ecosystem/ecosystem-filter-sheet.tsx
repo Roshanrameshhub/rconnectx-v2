@@ -52,7 +52,7 @@ export function EcosystemFilterSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="w-full sm:max-w-md overflow-y-auto">
         <SheetHeader>
-          <SheetTitle>Filter showcase</SheetTitle>
+          <SheetTitle>Filter ecosystem</SheetTitle>
         </SheetHeader>
         <div className="flex-1 space-y-4 px-4 pb-4">
           <div className="space-y-1.5">

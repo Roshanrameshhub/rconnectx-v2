@@ -1,20 +1,9 @@
 import type { Metadata, Viewport } from 'next'
-import { Space_Grotesk, Inter } from 'next/font/google'
+import { GeistSans } from 'geist/font/sans'
+import { GeistMono } from 'geist/font/mono'
 import { Analytics } from '@vercel/analytics/next'
 import { AppProviders } from '@/components/providers/app-providers'
 import './globals.css'
-
-const spaceGrotesk = Space_Grotesk({ 
-  subsets: ["latin"],
-  variable: '--font-sans',
-  display: 'swap',
-})
-
-const inter = Inter({ 
-  subsets: ["latin"],
-  variable: '--font-inter',
-  display: 'swap',
-})
 
 export const metadata: Metadata = {
   title: 'RConnectX | The Future of Startup Networking',
@@ -36,9 +25,11 @@ export const metadata: Metadata = {
 }
 
 export const viewport: Viewport = {
-  themeColor: '#0f0d1a',
+  themeColor: '#F8FAFC',
   width: 'device-width',
   initialScale: 1,
+  viewportFit: 'cover',
+  colorScheme: 'light',
 }
 
 export default function RootLayout({
@@ -47,8 +38,12 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en" className="dark bg-background">
-      <body className={`${spaceGrotesk.variable} ${inter.variable} font-sans antialiased min-h-screen bg-background text-foreground`}>
+    <html
+      lang="en"
+      className={`${GeistSans.variable} ${GeistMono.variable} bg-background`}
+      suppressHydrationWarning
+    >
+      <body className={`${GeistSans.className} font-sans antialiased min-h-screen bg-background text-foreground`}>
         <AppProviders>{children}</AppProviders>
         {process.env.NODE_ENV === 'production' && <Analytics />}
       </body>

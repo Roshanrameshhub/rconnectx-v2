@@ -57,6 +57,17 @@ class Settings(BaseSettings):
     # APIs
     OPENROUTER_API_KEY: str = ""
     OPENAI_API_KEY: str = ""
+    GEMINI_API_KEY: str = ""
+
+    # Career Intelligence Hub — external services (configure in .env)
+    GITHUB_TOKEN: str = ""
+    YOUTUBE_API_KEY: str = ""
+    REDDIT_CLIENT_ID: str = ""
+    REDDIT_CLIENT_SECRET: str = ""
+    STACKEXCHANGE_KEY: str = ""
+    JUDGE0_API_KEY: str = ""
+    JUDGE0_API_URL: str = "https://judge0-ce.p.rapidapi.com"
+    REDIS_URL: str = ""
 
     # Cloudinary
     CLOUDINARY_CLOUD_NAME: str = ""
